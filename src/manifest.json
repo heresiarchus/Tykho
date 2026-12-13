@@ -1,0 +1,68 @@
+{
+  "manifest_version": 2,
+  "name": "Тихо — блокувальник реклами",
+  "short_name": "Тихо",
+  "version": "1.0.0",
+  "description": "Швидкий і непомітний блокувальник реклами й трекерів для Firefox: YouTube без реклами, сайти без «вимкніть адблок».",
+  "author": "Тихо",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "tykho@tykho.local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  },
+  "icons": {
+    "48": "icons/icon.svg",
+    "96": "icons/icon.svg"
+  },
+  "permissions": [
+    "<all_urls>",
+    "webRequest",
+    "webRequestBlocking",
+    "webNavigation",
+    "tabs",
+    "storage",
+    "unlimitedStorage",
+    "scripting",
+    "dns",
+    "alarms"
+  ],
+  "background": {
+    "page": "background/background.html",
+    "persistent": true
+  },
+  "browser_action": {
+    "default_title": "Тихо",
+    "default_popup": "popup/popup.html",
+    "default_icon": "icons/icon.svg"
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content/cosmetic.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ],
+  "web_accessible_resources": [
+    "resources/*"
+  ]
+}

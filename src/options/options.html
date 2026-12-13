@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Тихо — налаштування</title>
+  <link rel="icon" href="../icons/icon.svg">
+  <link rel="stylesheet" href="../ui/base.css">
+  <link rel="stylesheet" href="options.css">
+  <script type="module" src="options.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="../icons/icon.svg" alt="" width="44" height="44">
+      <div>
+        <h1>Тихо</h1>
+        <p class="muted">Блокувальник реклами й трекерів для Firefox · версія <span id="version"></span></p>
+      </div>
+    </header>
+
+    <section class="welcome" id="welcome" hidden>
+      <h2>Готово — Тихо вже працює</h2>
+      <p>Реклама й трекери блокуються на всіх сайтах, YouTube — без реклами. Значок на панелі показує, скільки заблоковано на поточній сторінці.
+      Якщо якийсь сайт поводиться дивно — натисніть на значок і вимкніть захист лише для нього.</p>
+    </section>
+
+    <section>
+      <h2>Загальне</h2>
+      <div class="toggles">
+        <label><span><b>Тихо увімкнено</b><small>Загальний вимикач</small></span><span class="switch"><input type="checkbox" data-key="enabled"><span></span></span></label>
+        <label><span><b>Невидимість для «вимкніть адблок»</b><small>Замість «заблоковано» сайт отримує порожні заглушки, а приманки детекторів виглядають нормально</small></span><span class="switch"><input type="checkbox" data-key="stealth"><span></span></span></label>
+        <label><span><b>YouTube без реклами</b><small>Вирізає рекламу з відповідей сервера, перемотує вбудовану, прибирає вікно-заборону</small></span><span class="switch"><input type="checkbox" data-key="youtube"><span></span></span></label>
+        <label><span><b>Ховати рекламні блоки</b><small>Порожні місця, банери, «спонсоровані» блоки</small></span><span class="switch"><input type="checkbox" data-key="cosmetic"><span></span></span></label>
+        <label><span><b>Розкривати замасковані трекери (CNAME)</b><small>Firefox показує справжнє ім'я піддомену — трекер не сховається під адресою сайту</small></span><span class="switch"><input type="checkbox" data-key="cname"><span></span></span></label>
+        <label><span><b>Лічильник на значку</b><small>Скільки заблоковано на сторінці</small></span><span class="switch"><input type="checkbox" data-key="badge"><span></span></span></label>
+        <label><span><b>Автооновлення списків</b><small>Раз на 4 дні з GitHub / easylist.to</small></span><span class="switch"><input type="checkbox" data-key="autoUpdate"><span></span></span></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Списки фільтрів</h2>
+      <div id="lists" class="lists"></div>
+      <div class="row">
+        <button class="btn primary" id="update">Оновити зараз</button>
+        <span class="muted" id="update-status"></span>
+      </div>
+      <p class="muted small" id="stats"></p>
+    </section>
+
+    <section>
+      <h2>Білий список</h2>
+      <p class="muted small">Сайти, де Тихо нічого не блокує. По одному домену в рядку — піддомени враховуються автоматично.</p>
+      <textarea id="allowlist" rows="6" spellcheck="false" placeholder="example.com"></textarea>
+      <div class="row"><button class="btn primary" id="save-allow">Зберегти</button><span class="muted" id="allow-status"></span></div>
+    </section>
+
+    <section>
+      <h2>Мої фільтри</h2>
+      <p class="muted small">Синтаксис Adblock Plus / uBlock Origin. Приклади:
+        <code>||ads.example.com^</code> — блокувати домен,
+        <code>example.com##.banner</code> — сховати елемент на сайті,
+        <code>@@||example.com^$document</code> — не чіпати сайт.
+        Сюди ж потрапляє те, що ви ховаєте піпеткою.</p>
+      <textarea id="filters" rows="12" spellcheck="false"></textarea>
+      <div class="row"><button class="btn primary" id="save-filters">Зберегти й застосувати</button><span class="muted" id="filters-status"></span></div>
+    </section>
+
+    <section>
+      <h2>Статистика</h2>
+      <p>Заблоковано за весь час: <b id="total">0</b></p>
+      <div class="row"><button class="btn" id="reset">Скинути налаштування</button></div>
+    </section>
+  </main>
+</body>
+</html>

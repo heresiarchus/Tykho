@@ -1,0 +1,73 @@
+! Title: Тихо — власні фільтри
+! Description: YouTube, підміна рекламних скриптів заглушками, захист від антиадблок-перевірок
+! License: GPL-3.0-or-later
+!
+! ───────────── Заглушки замість блокування ─────────────
+! Якщо основні списки блокують ці скрипти, сторінка отримає робочу «порожню» версію,
+! а не помилку — тому перевірки «чи завантажилась реклама» не спрацьовують.
+||pagead2.googlesyndication.com/pagead/js/adsbygoogle.js$script,redirect-rule=googlesyndication_adsbygoogle.js
+||googlesyndication.com/pagead/js/adsbygoogle.js$script,redirect-rule=googlesyndication_adsbygoogle.js
+||securepubads.g.doubleclick.net/tag/js/gpt.js$script,redirect-rule=googletagservices_gpt.js
+||googletagservices.com/tag/js/gpt.js$script,redirect-rule=googletagservices_gpt.js
+||pagead2.googlesyndication.com/tag/js/gpt.js$script,redirect-rule=googletagservices_gpt.js
+||google-analytics.com/analytics.js$script,redirect-rule=google-analytics_analytics.js
+||google-analytics.com/ga.js$script,redirect-rule=google-analytics_ga.js
+||googletagmanager.com/gtm.js$script,redirect-rule=googletagmanager_gtm.js
+||googletagmanager.com/gtag/js$script,redirect-rule=googletagmanager_gtm.js
+||imasdk.googleapis.com/js/sdkloader/ima3.js$script,redirect-rule=google-ima.js
+||c.amazon-adsystem.com/aax2/apstag.js$script,redirect-rule=amazon_apstag.js
+||scorecardresearch.com/beacon.js$script,redirect-rule=scorecardresearch_beacon.js
+! Бібліотеки виявлення адблоку — підміняємо «сліпими» двійниками
+/fuckadblock.$script,redirect=fuckadblock.js-3.2.0
+/blockadblock.$script,redirect=nobab.js
+/sniffadblock.$script,redirect=nobab.js
+! Скрипти-приманки (сайт перевіряє, чи виконався його власний ads.js)
+/ads.js$script,1p,redirect-rule=prebid-ads.js
+/advertisement.js$script,1p,redirect-rule=prebid-ads.js
+/adsbygoogle.js$script,redirect-rule=googlesyndication_adsbygoogle.js
+!
+! ───────────── YouTube: мережа ─────────────
+! (Основну роботу робить код розширення: вирізає рекламні поля з відповідей сервера.)
+||youtube.com/api/stats/ads$xhr,image,ping
+||youtube.com/pagead/$xhr,image,ping,script,subdocument
+||youtube.com/get_midroll_
+||youtube.com/ptracking$xhr,image,ping
+||googlevideo.com/initplayback?source=youtube&*c=TVHTML5&*oad=$xhr,domain=youtube.com
+!
+! ───────────── YouTube: косметика ─────────────
+youtube.com##ytd-ad-slot-renderer
+youtube.com##ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer)
+youtube.com##ytd-in-feed-ad-layout-renderer
+youtube.com##ytd-promoted-sparkles-web-renderer
+youtube.com##ytd-promoted-sparkles-text-search-renderer
+youtube.com##ytd-promoted-video-renderer
+youtube.com##ytd-compact-promoted-video-renderer
+youtube.com##ytd-display-ad-renderer
+youtube.com##ytd-banner-promo-renderer
+youtube.com##ytd-statement-banner-renderer
+youtube.com##ytd-rich-section-renderer:has(> #content > ytd-statement-banner-renderer)
+youtube.com##ytd-video-masthead-ad-v3-renderer
+youtube.com##ytd-primetime-promo-renderer
+youtube.com##ytd-search-pyv-renderer
+youtube.com##ytd-companion-slot-renderer
+youtube.com##ytd-action-companion-ad-renderer
+youtube.com##ytd-player-legacy-desktop-watch-ads-renderer
+youtube.com##ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"]
+youtube.com###masthead-ad
+youtube.com##ytd-merch-shelf-renderer
+youtube.com##ytd-reel-video-renderer:has(> #experiment-overlay ytd-ad-slot-renderer)
+youtube.com##.ytp-ad-overlay-container
+youtube.com##.ytp-ad-overlay-slot
+youtube.com##.ytp-ad-text-overlay
+youtube.com##.ytp-suggested-action-badge
+youtube.com##ytd-mealbar-promo-renderer
+youtube.com##yt-mealbar-promo-renderer
+youtube.com##ytd-popup-container > tp-yt-paper-dialog:has(ytd-enforcement-message-view-model)
+youtube.com##ytd-enforcement-message-view-model
+youtube.com##ytm-promoted-sparkles-web-renderer
+youtube.com##ytm-promoted-video-renderer
+youtube.com##ytm-companion-ad-renderer
+youtube.com##ad-slot-renderer
+youtube.com##ytm-rich-item-renderer:has(> ad-slot-renderer)
+! Приховування #player-ads YouTube помічає — не чіпаємо
+youtube.com#@##player-ads
