@@ -16,9 +16,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Збирання (свіжі списки фільтрів і Public Suffix List → vendor/, dist/)
+        run: npm run build
       - name: Юніт-тести
         run: npm test
-      - name: Збирання (свіжі списки фільтрів)
-        run: npm run build
       - name: Перевірка розширення (web-ext lint)
         run: npm run lint

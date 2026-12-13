@@ -115,7 +115,7 @@ git tag v1.1.1 && git push && git push --tags
 npm install
 npm run build           # свіжі списки з інтернету → dist/tykho, dist/tykho-<версія>.xpi
 npm run build:offline   # те саме з копій у vendor/
-npm test                # модульні тести (компілятор, рушій, скриптлети, м'який режим, оновлення)
+npm test                # модульні тести (потрібен vendor/ — спершу npm run build)
 npm run test:e2e        # справжній Firefox (headless) + розширення + локальний «інтернет»
 npm run lint            # web-ext lint
 ```

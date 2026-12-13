@@ -41,8 +41,8 @@ jobs:
 
       - name: Збирання й тести
         run: |
-          npm test
           npm run build
+          npm test
           npm run lint
 
       - name: Підпис в AMO (unlisted)
