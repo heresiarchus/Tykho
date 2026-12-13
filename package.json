@@ -1,6 +1,6 @@
 {
   "name": "tykho",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Тихо — швидкий і непомітний блокувальник реклами для Firefox",
   "type": "module",
@@ -10,7 +10,8 @@
     "build:offline": "node build/build.mjs --offline",
     "test": "node --test \"test/unit/*.test.mjs\"",
     "test:e2e": "node test/e2e/run.mjs",
-    "lint": "web-ext lint --source-dir dist/tykho --self-hosted"
+    "lint": "web-ext lint --source-dir dist/tykho --self-hosted",
+    "bump": "node build/bump.mjs"
   },
   "devDependencies": {
     "selenium-webdriver": "^4.55.0",

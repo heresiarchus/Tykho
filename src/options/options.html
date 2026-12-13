@@ -33,7 +33,23 @@
         <label><span><b>Ховати рекламні блоки</b><small>Порожні місця, банери, «спонсоровані» блоки</small></span><span class="switch"><input type="checkbox" data-key="cosmetic"><span></span></span></label>
         <label><span><b>Розкривати замасковані трекери (CNAME)</b><small>Firefox показує справжнє ім'я піддомену — трекер не сховається під адресою сайту</small></span><span class="switch"><input type="checkbox" data-key="cname"><span></span></span></label>
         <label><span><b>Лічильник на значку</b><small>Скільки заблоковано на сторінці</small></span><span class="switch"><input type="checkbox" data-key="badge"><span></span></span></label>
-        <label><span><b>Автооновлення списків</b><small>Раз на 4 дні з GitHub / easylist.to</small></span><span class="switch"><input type="checkbox" data-key="autoUpdate"><span></span></span></label>
+        <label><span><b>М'який режим на сайтах зі «стіною» антиадблоку</b><small>Якщо сайт вимагає вимкнути блокувальник, Тихо пропускає його рекламу, але не показує її, і перезавантажує сторінку. Трекери блокуються й надалі</small></span><span class="switch"><input type="checkbox" data-key="autoSoft"><span></span></span></label>
+        <label><span><b>Знімати вікна «оформіть підписку»</b><small>Лише якщо текст статті вже є на сторінці: вікно ховається, прокрутка й обрізаний текст відновлюються</small></span><span class="switch"><input type="checkbox" data-key="autoUnwall"><span></span></span></label>
+        <label><span><b>Автооновлення списків</b><small>Швидкі виправлення Тихо — кожні 6 годин, решта списків — раз на 4 дні</small></span><span class="switch"><input type="checkbox" data-key="autoUpdate"><span></span></span></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Оновлення Тихо</h2>
+      <p class="muted small">Firefox сам перевіряє нові версії розширення (зазвичай раз на добу) і встановлює їх без вашої участі.
+        Швидкі виправлення фільтрів приходять окремо, кожні 6 годин. Кнопка нижче перевіряє все одразу.</p>
+      <div class="update-box" id="update-box" hidden>
+        <span id="update-text"></span>
+        <a class="btn primary" id="update-link" href="#" target="_blank" rel="noopener">Встановити</a>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="check-update">Перевірити оновлення</button>
+        <span class="muted" id="check-status"></span>
       </div>
     </section>
 
@@ -52,6 +68,14 @@
       <p class="muted small">Сайти, де Тихо нічого не блокує. По одному домену в рядку — піддомени враховуються автоматично.</p>
       <textarea id="allowlist" rows="6" spellcheck="false" placeholder="example.com"></textarea>
       <div class="row"><button class="btn primary" id="save-allow">Зберегти</button><span class="muted" id="allow-status"></span></div>
+    </section>
+
+    <section>
+      <h2>М'який режим</h2>
+      <p class="muted small">На цих сайтах реклама завантажується (сайт бачить, що її отримано), але Тихо її не показує.
+        Трекери й шкідливі адреси блокуються як завжди. Позначка «авто» — режим увімкнено автоматично через «стіну» антиадблоку.</p>
+      <textarea id="softsites" rows="5" spellcheck="false" placeholder="example.com"></textarea>
+      <div class="row"><button class="btn primary" id="save-soft">Зберегти</button><span class="muted" id="soft-status"></span></div>
     </section>
 
     <section>

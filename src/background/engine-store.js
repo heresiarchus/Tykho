@@ -1,7 +1,7 @@
 // Завантаження, компіляція й кешування рушія фільтрів.
 import { PSL } from '../lib/psl.js';
 import { NetEngine, CosmeticEngine } from '../lib/engine.js';
-import { LISTS, fetchList } from '../lib/lists.js';
+import { LISTS, fetchList, DEFAULT_TTL_HOURS } from '../lib/lists.js';
 import { settings } from './settings.js';
 
 export const state = { psl: null, net: null, cos: null, ready: false, stats: null, building: false, error: '' };
@@ -42,12 +42,12 @@ async function listText(id) {
   return res.ok ? res.text() : '';
 }
 
-function compileInWorker(texts) {
+function compileInWorker(sources) {
   return new Promise((resolve, reject) => {
     const w = new Worker(browser.runtime.getURL('background/compile-worker.js'), { type: 'module' });
     w.onmessage = e => { w.terminate(); e.data.ok ? resolve(e.data.json) : reject(new Error(e.data.error)); };
     w.onerror = e => { w.terminate(); reject(new Error(e.message || 'worker error')); };
-    w.postMessage({ id: 1, texts });
+    w.postMessage({ id: 1, sources });
   });
 }
 
@@ -70,10 +70,13 @@ export function rebuild() {
     state.building = true;
     try {
       const key = await engineKey();
-      const texts = [];
-      for (const l of enabledLists()) texts.push(await listText(l.id));
-      if (settings.userFilters) texts.push(settings.userFilters);
-      const json = await compileInWorker(texts);
+      const sources = [];
+      for (const l of enabledLists()) {
+        sources.push({ text: await listText(l.id), trusted: !!l.trusted, privacy: !!l.privacy });
+      }
+      // Власні фільтри користувача — довірені (як в uBO «Мої фільтри» з дозволом trusted)
+      if (settings.userFilters) sources.push({ text: settings.userFilters, trusted: true });
+      const json = await compileInWorker(sources);
       apply(JSON.parse(json));
       state.error = '';
       await browser.storage.local.set({ engineCache: { key, json } });
@@ -106,25 +109,42 @@ function emptyNetwork() {
   return { filters: [], block: b(), important: b(), allow: b(), redirect: b(), docAllow: b(), cosmeticAllow: b() };
 }
 
-// Оновлення списків з мережі. Повертає звіт по кожному списку.
-export async function updateLists() {
+// Оновлення списків з мережі. force — усі списки (кнопка в налаштуваннях), інакше лише ті, чий час минув.
+// Повертає звіт по кожному списку.
+export async function updateLists({ force = true } = {}) {
   const meta = await listMeta();
   const report = [];
+  const now = Date.now();
+  let changed = false;
   for (const l of enabledLists()) {
     if (!l.urls.length) continue;
+    const ttl = (l.ttlHours || DEFAULT_TTL_HOURS) * 3600 * 1000;
+    if (!force && now - (meta[l.id]?.checked || 0) < ttl) continue;
     try {
       const text = await fetchList(l.urls);
-      await browser.storage.local.set({ ['list:' + l.id]: text });
-      meta[l.id] = { updated: Date.now(), size: text.length };
+      const hash = fnv(text);
+      meta[l.id] = { ...meta[l.id], checked: now };
+      if (meta[l.id].hash !== hash) {
+        await browser.storage.local.set({ ['list:' + l.id]: text });
+        meta[l.id] = { checked: now, updated: now, size: text.length, hash };
+        changed = true;
+      }
       report.push({ id: l.id, ok: true, size: text.length });
     } catch (e) {
+      meta[l.id] = { ...meta[l.id], checked: now - ttl + 3600 * 1000 }; // повторна спроба за годину
       report.push({ id: l.id, ok: false, error: String(e.message || e) });
     }
   }
-  meta._lastCheck = Date.now();
+  meta._lastCheck = now;
   await browser.storage.local.set({ listMeta: meta });
-  await rebuild();
+  if (changed || force) await rebuild();
   return report;
+}
+
+// Після оновлення розширення вбудовані списки новіші за збережені копії — скидаємо копії
+export async function dropStoredLists() {
+  const keys = LISTS.map(l => 'list:' + l.id);
+  await browser.storage.local.remove([...keys, 'listMeta', 'engineCache']);
 }
 
 export async function getListMeta() { return listMeta(); }

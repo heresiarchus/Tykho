@@ -5,11 +5,19 @@ header h1 { font-size: 18px; margin: 0; flex: 1; letter-spacing: .3px; }
 
 .site { background: var(--card); border-radius: var(--radius); padding: 12px; }
 .host { font-weight: 700; font-size: 15px; word-break: break-all; margin-bottom: 8px; }
-.site-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.state { font-weight: 600; color: var(--ok); }
-.site.off .state { color: var(--muted); }
-.switch.big { transform: scale(1.15); transform-origin: right center; }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--bg); border-radius: 10px; padding: 3px; gap: 3px; }
+.modes button { border: 0; background: none; color: var(--muted); padding: 8px 4px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+.modes button:hover { color: var(--text); }
+.modes button[aria-checked="true"] { color: #fff; }
+.modes button[data-mode="block"][aria-checked="true"] { background: var(--accent); }
+.modes button[data-mode="soft"][aria-checked="true"] { background: #2d6a4f; }
+.modes button[data-mode="off"][aria-checked="true"] { background: var(--off); }
+.modes button:disabled { opacity: .5; cursor: default; }
+.hint { margin-top: 8px; min-height: 2.9em; }
+.alert { margin-top: 8px; background: rgba(82, 183, 136, .14); border: 1px solid rgba(82, 183, 136, .4); border-radius: 8px; padding: 7px 9px; }
 .reload { width: 100%; margin-top: 10px; }
+.tools { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; margin-top: 10px; }
+.tools .btn { padding: 9px 6px; font-size: 13px; }
 
 .counters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
 .counters div { background: var(--card); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; }

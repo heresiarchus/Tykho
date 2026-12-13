@@ -17,16 +17,19 @@
 
   <section class="site" id="site">
     <div class="host" id="host">—</div>
-    <div class="site-row">
-      <div>
-        <div class="state" id="state">Захист увімкнено</div>
-        <div class="muted small" id="state-hint">Реклама й трекери блокуються</div>
-      </div>
-      <label class="switch big" title="Захист на цьому сайті">
-        <input type="checkbox" id="site-on"><span></span>
-      </label>
+    <div class="modes" id="modes" role="radiogroup" aria-label="Режим для цього сайту">
+      <button type="button" role="radio" data-mode="block">Блокувати</button>
+      <button type="button" role="radio" data-mode="soft">М'який</button>
+      <button type="button" role="radio" data-mode="off">Вимкнено</button>
     </div>
+    <div class="muted small hint" id="state-hint">Реклама й трекери блокуються</div>
+    <div class="alert small" id="alert" hidden></div>
     <button class="btn reload" id="reload" hidden>Оновити сторінку, щоб застосувати</button>
+  </section>
+
+  <section class="tools">
+    <button class="btn" id="reader" title="Відкрити статтю окремо: лише текст і зображення, без вікон і реклами">📖 Читати без перешкод</button>
+    <button class="btn" id="unwall" title="Прибрати вікна поверх тексту й розблокувати прокрутку">Прибрати вікна</button>
   </section>
 
   <section class="counters">
@@ -39,6 +42,8 @@
     <label><span>YouTube без реклами</span><span class="switch"><input type="checkbox" data-key="youtube"><span></span></span></label>
     <label><span>Ховати рекламні блоки</span><span class="switch"><input type="checkbox" data-key="cosmetic"><span></span></span></label>
     <label><span>Розкривати замасковані трекери</span><span class="switch"><input type="checkbox" data-key="cname"><span></span></span></label>
+    <label title="Якщо сайт вимагає вимкнути блокувальник, Тихо пропускає його рекламу, але не показує її"><span>М'який режим на сайтах зі «стіною» антиадблоку</span><span class="switch"><input type="checkbox" data-key="autoSoft"><span></span></span></label>
+    <label title="Лише якщо текст статті вже є на сторінці"><span>Знімати вікна «оформіть підписку»</span><span class="switch"><input type="checkbox" data-key="autoUnwall"><span></span></span></label>
   </section>
 
   <footer>

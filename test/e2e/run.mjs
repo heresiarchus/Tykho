@@ -3,12 +3,14 @@
 // Змінні: FIREFOX_BIN, GECKODRIVER, SHOTS=<тека> (знімки попапа й налаштувань).
 import { Builder, By } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
-import { existsSync, mkdirSync, writeFileSync, openSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, openSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { startServer, hits, resetHits } from './server.mjs';
+import { v11Filters } from './pages-v11.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
-const XPI = resolve(ROOT, 'dist/tykho-1.0.0.xpi');
+const VERSION = JSON.parse(readFileSync(resolve(ROOT, 'src/manifest.json'), 'utf8')).version;
+const XPI = resolve(ROOT, `dist/tykho-${VERSION}.xpi`);
 const FIREFOX = process.env.FIREFOX_BIN || '/opt/tools/ff/bin/firefox';
 const GECKO = process.env.GECKODRIVER || '/opt/tools/ff/bin/geckodriver';
 const UUID = '7d2c3a1e-0b4f-4c55-9a8e-5f1d2b7c9e11';
@@ -111,7 +113,7 @@ try {
   check('<ins class="adsbygoogle"> позначено як оброблений', r.insStatus, 'done');
   check('analytics.js «завантажився», ga() працює', [r.gaLoad, r.gaOk], v => v[0] === 'load' && v[1]);
   check('…справжній analytics.js не завантажено', hits.get('www.google-analytics.com/analytics.js') || 0, 0);
-  check('звичайний скрипт сайту працює', [r.appLoad, hits.get('cdn.legit.test/app.js') || 0], v => v[0] === 'load' && v[1] >= 1);
+  check('звичайний скрипт сайту працює', [r.appLoad, hits.get('static.legit.test/assets/site.js') || 0], v => v[0] === 'load' && v[1] >= 1);
   check('рекламна картинка doubleclick: onload, а не onerror', r.imgLoad, 'load');
   check('…і до doubleclick запит не дійшов', hits.get('ad.doubleclick.net/ad.gif') || 0, 0);
   check('рекламний iframe підмінено порожнім', hits.get('ad.doubleclick.net/frame.html') || 0, 0);
@@ -185,6 +187,129 @@ try {
   check('«штучне буферизування» → стратегія channel + перезавантаження', r.channel,
     c => c && c.screen === 'CHANNEL' && /; channel\b/.test(c.ua) && c.ref.endsWith('#reloadxhr') && c.origUntouched);
   check('заборона відтворення → наступна стратегія (oAEB)', [r.oaeb, r.loads], v => v[0] === 'oAEBogYBLg' && v[1] === 2);
+
+  // ------------------------------------------------------------------ 1.1
+  const tabIdFor = prefix => inExt(function (p, done) {
+    const b = window.browser || window.wrappedJSObject.browser;
+    b.tabs.query({}).then(ts => done((ts.find(t => (t.url || '').startsWith(p)) || {}).id ?? null));
+  }, prefix);
+  const pageVal = expr => driver.executeScript(`return ${expr}`);
+
+  console.log('\nСкриптлети (+js) на сторінці із суворою CSP:');
+  check('фільтри користувача зі скриптлетами й процедурними правилами', (await bg({ t: 'userFilters:set', text: v11Filters })).ok, true);
+  resetHits();
+  r = await loadResults(BASE('scriptlet.test') + '/');
+  check('перше відвідування: set-constant спрацював раніше за скрипти сторінки', r.early, true);
+  check('abort-on-property-read перериває читання', r.aopr, 'aborted');
+  check('скриптлет працює і в рамці того ж сайту', r.frame, true);
+  check('trusted-click-element натиснув рівно один раз (без подвійного запуску)', r.clicks, 1);
+  check('на сторінці не лишилось глобальних змінних Тихо', r.globals, v => Array.isArray(v) && v.length === 0);
+  r = await loadResults(BASE('scriptlet.test') + '/');
+  check('повторне відвідування (зареєстрований скрипт): усе так само', [r.early, r.aopr, r.frame, r.clicks], v => v[0] === true && v[1] === 'aborted' && v[2] === true && v[3] === 1);
+  const reg2 = await bg({ t: 'options:get' });
+  check('реєстрація скриптлетів для хоста відбулась', reg2.scriptlets && reg2.scriptlets.registered, v => v >= 1);
+
+  console.log('\nПроцедурні фільтри:');
+  r = await loadResults(BASE('proc.test') + '/');
+  check(':has(...:has-text()) — потрібний пост сховано, сусідній видно', [r.p1, r.p2], v => v[0] === 'none' && v[1] === 'block');
+  check('…і пост, доданий скриптом пізніше', r.p3, 'none');
+  check(':has-text():upward(.wrap) ховає контейнер', [r.w1, r.w2], v => v[0] === 'none' && v[1] === 'block');
+  check(':style() перемагає стилі сторінки', r.b1, '0.5');
+  check('процедурний :style()', r.y1, 'rgb(1, 2, 3)');
+  check(':remove() видаляє елемент', r.z1, false);
+
+  console.log('\nМережеві опції:');
+  r = await loadResults(BASE('csp.test') + '/');
+  check("$csp=img-src 'none' додає політику до сторінки", r.img, 'error');
+  resetHits();
+  r = await loadResults(BASE('news.test') + '/?utm_source=spam&id=5#top');
+  check('$removeparam прибирає utm_source з адреси', await pageVal('location.search + location.hash'), '?id=5#top');
+
+  await driver.get(BASE('popper.test') + '/');
+  let before = (await driver.getAllWindowHandles()).length;
+  await driver.findElement(By.id('open')).click();
+  await sleep(1500);
+  check('$popup: спливаюча вкладка закрита', (await driver.getAllWindowHandles()).length, before);
+  check('…і запит до рекламної сторінки не дійшов', hits.get('popads.test/landing') || 0, 0);
+  await driver.switchTo().window(mainHandle);
+  await driver.findElement(By.id('open-ok')).click();
+  await sleep(1500);
+  const handles = await driver.getAllWindowHandles();
+  check('звичайне нове вікно не чіпається', handles.length, before + 1);
+  for (const h of handles) if (h !== mainHandle && h !== extHandle) { await driver.switchTo().window(h); await driver.close(); }
+  await driver.switchTo().window(mainHandle);
+
+  resetHits();
+  await driver.get(BASE('bad.test') + '/');
+  await sleep(500);
+  check('$document: замість сторінки — попередження Тихо', await driver.getCurrentUrl(), v => v.startsWith(EXT + '/blocked/blocked.html'));
+  check('…і запит до сайту не відправлено', hits.get('bad.test/') || 0, 0);
+  await driver.findElement(By.id('go')).click();
+  await driver.wait(async () => (await driver.getCurrentUrl()).startsWith(BASE('bad.test')), 5000).catch(() => {});
+  check('«Все одно відкрити» відкриває сайт', hits.get('bad.test/') || 0, v => v >= 1);
+
+  console.log("\nМ'який режим:");
+  check("news.test → м'який режим", (await bg({ t: 'site:mode', host: 'news.test', mode: 'soft' })).ok, true);
+  resetHits();
+  r = await loadResults(BASE('news.test') + '/');
+  check('рекламний скрипт завантажено з мережі (сайт бачить рекламу)', hits.get('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js') || 0, v => v >= 1);
+  check('…але рекламний блок на екрані схований', r.realAdHidden, true);
+  check('трекер (analytics.js) і далі заблоковано', hits.get('www.google-analytics.com/analytics.js') || 0, 0);
+  check('popup:get показує режим', (await bg({ t: 'popup:get', tabId: await tabIdFor(BASE('news.test')) })).mode, 'soft');
+  await bg({ t: 'site:mode', host: 'news.test', mode: 'block' });
+  resetHits();
+  r = await loadResults(BASE('news.test') + '/');
+  check('повернення до блокування', hits.get('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js') || 0, 0);
+
+  console.log('\n«Стіна» антиадблоку → автоматичний м\'який режим:');
+  resetHits();
+  await driver.get(BASE('wall.test') + '/');
+  await sleep(4500);
+  const wallTab = await tabIdFor(BASE('wall.test'));
+  const wp = await bg({ t: 'popup:get', tabId: wallTab });
+  check("Тихо помітив «стіну» й увімкнув м'який режим", [wp.mode, wp.autoSoft], v => v[0] === 'soft' && v[1] === true);
+  check('сторінку перезавантажено, реклама пройшла — «стіни» немає', await pageVal('[window.__realAd === true, window.__r && window.__r.wall]'), v => v[0] === true && v[1] === false);
+  check('рекламний скрипт завантажено', hits.get('adnet.wall.test/ad.js') || 0, v => v >= 1);
+  await bg({ t: 'site:mode', host: 'wall.test', mode: 'block' });
+
+  console.log('\n«Стіна» підписки (текст уже на сторінці):');
+  r = await loadResults(BASE('paper.test') + '/article', 15000);
+  check('вікно «Subscribe to continue reading» прибрано', r.pwHidden, true);
+  check('прокрутку розблоковано', r.overflow, v => v === 'auto' || v === 'visible');
+  check('обрізаний текст розгорнуто', r.maxH, 'none');
+
+  console.log('\nРежим читання:');
+  const readerCheck = async (path, label, minP) => {
+    await loadResults(BASE('paper.test') + path);
+    const tid = await tabIdFor(BASE('paper.test') + path);
+    const res = await bg({ t: 'reader:open', tabId: tid });
+    check(`${label}: режим читання відкрито`, res && res.ok, true);
+    await sleep(800);
+    let info = null;
+    for (const h of await driver.getAllWindowHandles()) {
+      await driver.switchTo().window(h);
+      if ((await driver.getCurrentUrl()).startsWith(EXT + '/reader/reader.html')) {
+        await sleep(300);
+        info = await driver.executeScript(`return { p: document.querySelectorAll('#doc p:not(.site):not(.meta):not(.note)').length,
+          h1: (document.querySelector('h1') || {}).textContent, note: (document.querySelector('.note') || {}).textContent }`);
+        if (SHOTS && path === '/locked') {
+          mkdirSync(SHOTS, { recursive: true });
+          writeFileSync(resolve(SHOTS, 'reader.png'), await driver.takeScreenshot(), 'base64');
+        }
+        await driver.close();
+        break;
+      }
+    }
+    await driver.switchTo().window(mainHandle);
+    check(`${label}: повний текст (${minP}+ абзаців)`, info && info.p, v => v >= minP);
+    return info;
+  };
+  const ri = await readerCheck('/locked', 'текст лише в JSON-LD', 8);
+  check('…заголовок із метаданих', ri && ri.h1, 'Закрита стаття про важливе');
+  const rh = await readerCheck('/hydrate', 'текст прибрав скрипт сторінки', 9);
+  check('…джерело — первинний HTML', rh && rh.note, v => typeof v === 'string' && v.includes('первинний HTML'));
+
+  await bg({ t: 'userFilters:set', text: '' });
 
   if (SHOTS) {
     mkdirSync(SHOTS, { recursive: true });

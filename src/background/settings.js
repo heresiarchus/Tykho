@@ -11,27 +11,44 @@ export const DEFAULTS = {
   autoUpdate: true,   // автооновлення списків
   lists: Object.fromEntries(LISTS.map(l => [l.id, l.defaultOn])),
   allowlist: [],      // сайти, де блокування вимкнено
+  softSites: [],      // сайти в «м'якому» режимі: реклама завантажується, але не показується
+  autoSoftSites: [],  // ті з них, де режим увімкнено автоматично (через «стіну» антиадблоку)
+  autoSoft: true,     // самостійно вмикати «м'який» режим на сайтах зі «стіною» антиадблоку
+  autoUnwall: true,   // знімати «стіни» підписки, якщо текст статті вже є на сторінці
   userFilters: '',    // власні фільтри користувача
 };
 
 export const settings = structuredClone(DEFAULTS);
 let allowSet = new Set();
+let softSet = new Set();
 
 export async function loadSettings() {
   const { settings: saved } = await browser.storage.local.get('settings');
   Object.assign(settings, structuredClone(DEFAULTS), saved || {});
   settings.lists = { ...DEFAULTS.lists, ...(saved?.lists || {}) };
+  indexSets();
+}
+
+function indexSets() {
   allowSet = new Set(settings.allowlist);
+  softSet = new Set(settings.softSites);
 }
 
 export async function saveSettings() {
-  allowSet = new Set(settings.allowlist);
+  indexSets();
   await browser.storage.local.set({ settings });
 }
 
 export function isAllowlisted(host) {
   if (!host || !allowSet.size) return false;
   for (const h of hostSuffixes(host)) if (allowSet.has(h)) return true;
+  return false;
+}
+
+// «М'який» режим: мережеві фільтри реклами вимкнено (лишаються лише трекери), реклама ховається косметично
+export function isSoft(host) {
+  if (!host || !softSet.size) return false;
+  for (const h of hostSuffixes(host)) if (softSet.has(h)) return true;
   return false;
 }
 

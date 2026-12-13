@@ -1,10 +1,13 @@
 // Тихо — фонова сторінка (Manifest V2, постійна: рушій завжди в пам'яті, без затримок на «пробудження»).
 import { loadSettings, saveSettings, settings, syncMainWorldScripts, normalizeHost, isAllowlisted, DEFAULTS } from './settings.js';
-import { initEngine, rebuild, updateLists, state, ready, getListMeta } from './engine-store.js';
-import { onBeforeRequest } from './net.js';
+import { initEngine, rebuild, updateLists, state, ready, getListMeta, dropStoredLists } from './engine-store.js';
+import { onBeforeRequest, initNet, allowDocument } from './net.js';
 import { initTabs, tabs, totals, scheduleBadge } from './tabs.js';
 import { initCosmetic, onCosmeticMessage, addPicked, clearPicked } from './cosmetic.js';
-import { initYouTube } from './youtube.js';
+import { initYouTube, updateYouTubeConfig } from './youtube.js';
+import { checkExtensionUpdate, updateState } from './updates.js';
+import { initScriptlets, resetScriptlets, scriptletStats } from './scriptlets.js';
+import { initPages, onWallMessage, siteMode, setSiteMode, siteKey, wallInfo, openReader, getArticle, clearWalls } from './pages.js';
 import { LISTS } from '../lib/lists.js';
 import { hostOf } from '../lib/engine.js';
 import { normalizeSelector } from '../lib/compiler.js';
@@ -12,57 +15,96 @@ import { normalizeSelector } from '../lib/compiler.js';
 // Слухачі реєструються синхронно: Firefox притримує запити під час запуску,
 // доки блокувальні слухачі не з'являться — тож реклама не проскочить на старті.
 browser.webRequest.onBeforeRequest.addListener(onBeforeRequest, { urls: ['<all_urls>'] }, ['blocking']);
+initNet();
 initYouTube();
 initCosmetic();
+initScriptlets();
+initPages();
 browser.runtime.onMessage.addListener((msg, sender) => onMessage(msg, sender));
 
-const BOOL_SETTINGS = ['enabled', 'stealth', 'youtube', 'cosmetic', 'cname', 'badge', 'autoUpdate'];
+const BOOL_SETTINGS = ['enabled', 'stealth', 'youtube', 'cosmetic', 'cname', 'badge', 'autoUpdate', 'autoSoft', 'autoUnwall'];
+const CONTENT_MESSAGES = new Set(['cos:init', 'cos:tokens', 'picker:add', 'walls:init', 'wall:adblock', 'wall:paywall']);
 
 function refreshBadges() { for (const id of tabs.keys()) scheduleBadge(id); }
+
+// Після зміни налаштувань: MAIN-world скрипти, скриптлети, значки
+async function applyRuntime() {
+  await syncMainWorldScripts().catch(console.error);
+  resetScriptlets();
+  refreshBadges();
+}
 
 async function onMessage(msg, sender) {
   if (!msg || typeof msg.t !== 'string') return;
   // Повідомлення від сторінок (content scripts) обробляємо лише безпечні
   const fromContent = !!sender.tab && !String(sender.url || '').startsWith(browser.runtime.getURL(''));
-  if (fromContent && !['cos:init', 'cos:tokens', 'picker:add'].includes(msg.t)) return;
+  if (fromContent && !CONTENT_MESSAGES.has(msg.t)) return;
 
   switch (msg.t) {
     case 'cos:init':
     case 'cos:tokens':
       return onCosmeticMessage(msg, sender);
 
+    case 'walls:init':
+    case 'wall:adblock':
+    case 'wall:paywall':
+      return onWallMessage(msg, sender, applyRuntime);
+
     case 'popup:get': {
       await ready;
       const t = tabs.get(msg.tabId);
       const url = t?.url || msg.url || '';
       const host = hostOf(url);
+      const key = siteKey(host);
       return {
-        settings: pickPublic(), host, url, http: /^https?:/.test(url),
-        allowlisted: isAllowlisted(host), blocked: t?.blocked || 0, total: totals.blocked,
+        settings: pickPublic(), host, site: key, url, http: /^https?:/.test(url),
+        allowlisted: isAllowlisted(host), mode: siteMode(host), autoSoft: (settings.autoSoftSites || []).includes(key),
+        walls: wallInfo(msg.tabId), blocked: t?.blocked || 0, total: totals.blocked,
         building: state.building, error: state.error,
       };
     }
 
-    case 'site:toggle': {
-      const h = normalizeHost(msg.host);
-      if (!h) return { ok: false };
-      if (msg.allow) {
-        if (!settings.allowlist.includes(h)) settings.allowlist.push(h);
-      } else {
-        settings.allowlist = settings.allowlist.filter(x => x !== h && !(h.endsWith('.' + x)) && !(x.endsWith('.' + h)));
-      }
-      await saveSettings();
-      await syncMainWorldScripts().catch(console.error);
-      refreshBadges();
+    case 'site:mode': {
+      if (!['block', 'soft', 'off'].includes(msg.mode)) return { ok: false };
+      if (setSiteMode(msg.host, msg.mode)) { await saveSettings(); await applyRuntime(); }
       return { ok: true };
     }
+
+    case 'reader:open':
+      return openReader(msg.tabId);
+
+    case 'reader:get':
+      return getArticle(msg.id);
+
+    case 'walls:clear':
+      return clearWalls(msg.tabId);
+
+    case 'softSites:set': {
+      const list = [...new Set((msg.list || []).map(normalizeHost).filter(Boolean))];
+      settings.softSites = list;
+      settings.autoSoftSites = (settings.autoSoftSites || []).filter(h => list.includes(h));
+      await saveSettings();
+      await applyRuntime();
+      return { ok: true, list };
+    }
+
+    case 'update:check': {
+      // Нова версія розширення (updates.json з update_url) і свіжі списки фільтрів
+      const ext = await checkExtensionUpdate();
+      const report = await updateLists({ force: true });
+      await updateYouTubeConfig();
+      return { ext, report, stats: state.stats, meta: await getListMeta() };
+    }
+
+    case 'site:toggle': // сумісність зі старим меню
+      if (setSiteMode(msg.host, msg.allow ? 'off' : 'block')) { await saveSettings(); await applyRuntime(); }
+      return { ok: true };
 
     case 'setting:set': {
       if (!BOOL_SETTINGS.includes(msg.key)) return { ok: false };
       settings[msg.key] = !!msg.value;
       await saveSettings();
-      if (['enabled', 'stealth', 'youtube'].includes(msg.key)) await syncMainWorldScripts().catch(console.error);
-      if (['enabled', 'badge'].includes(msg.key)) refreshBadges();
+      if (['enabled', 'stealth', 'youtube', 'badge'].includes(msg.key)) await applyRuntime();
       return { ok: true };
     }
 
@@ -76,15 +118,16 @@ async function onMessage(msg, sender) {
     }
 
     case 'lists:update':
-      return { report: await updateLists(), stats: state.stats, meta: await getListMeta() };
+      return { report: await updateLists({ force: true }), stats: state.stats, meta: await getListMeta() };
 
     case 'options:get':
       await ready;
       return {
         settings: pickPublic(), allowlist: settings.allowlist, userFilters: settings.userFilters,
+        softSites: settings.softSites, autoSoftSites: settings.autoSoftSites || [], scriptlets: scriptletStats,
         lists: LISTS.map(l => ({ id: l.id, title: l.title, on: !!(l.required || settings.lists[l.id]), required: !!l.required })),
         meta: await getListMeta(), stats: state.stats, total: totals.blocked, building: state.building, error: state.error,
-        version: browser.runtime.getManifest().version,
+        version: browser.runtime.getManifest().version, update: updateState,
       };
 
     case 'userFilters:set':
@@ -98,16 +141,23 @@ async function onMessage(msg, sender) {
       const list = [...new Set((msg.list || []).map(normalizeHost).filter(Boolean))];
       settings.allowlist = list;
       await saveSettings();
-      await syncMainWorldScripts().catch(console.error);
+      await applyRuntime();
       return { ok: true, list };
     }
 
     case 'settings:reset':
       Object.assign(settings, structuredClone(DEFAULTS));
       await saveSettings();
-      await syncMainWorldScripts().catch(console.error);
+      await applyRuntime();
       await rebuild();
       return { ok: true };
+
+    case 'doc:allow': {
+      // «Все одно відкрити» на сторінці блокування: лише до кінця сеансу браузера
+      const host = hostOf(String(msg.url || ''));
+      allowDocument(host);
+      return { ok: !!host };
+    }
 
     case 'picker:start':
       await browser.tabs.executeScript(msg.tabId, { file: '/content/picker.js', frameId: 0 });
@@ -132,10 +182,15 @@ function pickPublic() {
   return o;
 }
 
+let lastYtConfig = 0;
 async function maybeAutoUpdate() {
   if (!settings.autoUpdate) return;
-  const meta = await getListMeta();
-  if (Date.now() - (meta._lastCheck || 0) > 4 * 24 * 3600 * 1000) await updateLists().catch(console.error);
+  await updateLists({ force: false }).catch(console.error);
+  if (Date.now() - lastYtConfig > 6 * 3600 * 1000) {
+    lastYtConfig = Date.now();
+    await updateYouTubeConfig();
+    await checkExtensionUpdate();
+  }
 }
 
 browser.runtime.onInstalled.addListener(details => {
@@ -144,9 +199,14 @@ browser.runtime.onInstalled.addListener(details => {
 
 (async () => {
   await loadSettings();
+  // Нова версія розширення приносить свіжіші вбудовані списки — збережені копії скидаємо
+  const version = browser.runtime.getManifest().version;
+  const { lastVersion } = await browser.storage.local.get('lastVersion');
+  if (lastVersion && lastVersion !== version) await dropStoredLists().catch(console.error);
+  if (lastVersion !== version) await browser.storage.local.set({ lastVersion: version });
   await initTabs();
   await initEngine();
   await syncMainWorldScripts().catch(e => console.error('Тихо: реєстрація скриптів', e));
-  browser.alarms.create('tykho-update', { delayInMinutes: 10, periodInMinutes: 360 });
+  browser.alarms.create('tykho-update', { delayInMinutes: 5, periodInMinutes: 60 });
   browser.alarms.onAlarm.addListener(a => { if (a.name === 'tykho-update') maybeAutoUpdate(); });
 })();

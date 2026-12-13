@@ -2,6 +2,7 @@
 // Firefox у тестах резолвить будь-який домен на 127.0.0.1 (network.dns.forceResolve).
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
+import { v11Pages } from './pages-v11.mjs';
 
 export const hits = new Map();
 const hit = key => hits.set(key, (hits.get(key) || 0) + 1);
@@ -17,7 +18,7 @@ const pages = {
 <script>window.__r = {}; __r.sheetsAtStart = document.styleSheets.length;</script>
 <script src="http://pagead2.googlesyndication.com${P}/pagead/js/adsbygoogle.js?client=ca-pub-1" onload="__r.adsLoad='load'" onerror="__r.adsLoad='error'"></script>
 <script src="http://www.google-analytics.com${P}/analytics.js" onload="__r.gaLoad='load'" onerror="__r.gaLoad='error'"></script>
-<script src="http://cdn.legit.test${P}/app.js" onload="__r.appLoad='load'" onerror="__r.appLoad='error'"></script>
+<script src="http://static.legit.test${P}/assets/site.js" onload="__r.appLoad='load'" onerror="__r.appLoad='error'"></script>
 <script src="/js/ads.js"></script>
 </head><body>
 <h1>Новини дня</h1>
@@ -167,9 +168,14 @@ export function startServer(port = 80) {
       return pump();
     }
     if (pages[key]) return send('text/html; charset=utf-8', pages[key]());
+    const v = v11Pages[key];
+    if (v) {
+      res.writeHead(200, { 'content-type': v.type || 'text/html; charset=utf-8', 'cache-control': 'no-store', ...(v.headers || {}) });
+      return res.end(v.body());
+    }
     if (key === 'news.test/js/ads.js') return send('text/javascript', 'window.canRunAds = true;');
     if (key.endsWith('/frame.html')) return send('text/html', '<body style="background:red">РЕКЛАМА</body>');
-    if (key === 'cdn.legit.test/app.js') return send('text/javascript', 'window.__app = true;');
+    if (key === 'static.legit.test/assets/site.js') return send('text/javascript', 'window.__app = true;');
     if (key.endsWith('/adsbygoogle.js')) return send('text/javascript', 'window.__realAds = true;');
     if (key.endsWith('/analytics.js')) return send('text/javascript', 'window.__realGa = true;');
     if (key.endsWith('.gif')) return send('image/gif', Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'));
