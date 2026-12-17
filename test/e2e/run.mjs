@@ -290,6 +290,8 @@ try {
   await bg({ t: 'site:mode', host: 'wall.test', mode: 'block' });
 
   console.log('\n«Стіна» підписки (текст уже на сторінці):');
+  check('зняття «стін» підписки за замовчуванням вимкнене (вмикає користувач)', (await bg({ t: 'options:get' })).settings.autoUnwall, false);
+  await bg({ t: 'setting:set', key: 'autoUnwall', value: true });
   r = await loadResults(BASE('paper.test') + '/article', 15000);
   check('вікно «Subscribe to continue reading» прибрано', r.pwHidden, true);
   check('прокрутку розблоковано', r.overflow, v => v === 'auto' || v === 'visible');
@@ -375,7 +377,7 @@ try {
     last: document.getElementById('last-check').textContent,
   }`);
   await driver.switchTo().window(mainHandle);
-  check('налаштування: постійне посилання для встановлення', ui.install, 'https://github.com/heresiarchus/Tykho/releases/latest/download/tykho.xpi');
+  check('налаштування: посилання на сторінку в каталозі Mozilla', ui.install, 'https://addons.mozilla.org/firefox/addon/tykho/');
   check('налаштування: стан кожного списку', ui.status, s => s.filter(t => /версія з інсталятора/i.test(t)).length >= 5);
 
   if (SHOTS) {

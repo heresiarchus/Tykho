@@ -1,7 +1,8 @@
 // Джерела списків фільтрів.
 // Сховище проєкту: звідси приходять швидкі виправлення (filters/tykho.txt) і налаштування YouTube
 export const REPO_RAW = 'https://raw.githubusercontent.com/heresiarchus/tykho/main/';
-// Постійне посилання на останню підписану версію: відкрити у Firefox — і він запропонує встановити
+// Де встановити Тихо: сторінка в каталозі Mozilla (основний канал) і дзеркало останньої підписаної версії на GitHub
+export const AMO_URL = 'https://addons.mozilla.org/firefox/addon/tykho/';
 export const INSTALL_URL = 'https://github.com/heresiarchus/Tykho/releases/latest/download/tykho.xpi';
 // Зібрані списки uBO (ті самі, що отримує uBlock Origin) — з Diff-Path для диференційних оновлень
 const UBO_CDN = 'https://raw.githubusercontent.com/uBlockOrigin/uAssetsCDN/main/';

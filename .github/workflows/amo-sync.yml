@@ -1,0 +1,51 @@
+name: AMO → GitHub
+
+# Щогодини: якщо в каталозі addons.mozilla.org опубліковано нову версію Тихо,
+# її підписаний файл з'являється в релізі на GitHub (tykho-X.xpi і постійний tykho.xpi),
+# а updates.json — щоб старі встановлення з GitHub перейшли на версію з каталогу.
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Нова версія в каталозі?
+        id: amo
+        run: node build/amo-sync.mjs "$RUNNER_TEMP/amo"
+
+      - name: Реліз на GitHub і updates.json
+        if: steps.amo.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.amo.outputs.version }}
+          FILE: ${{ steps.amo.outputs.file }}
+          AMO_URL: ${{ steps.amo.outputs.amo_url }}
+        run: |
+          if ! gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release create "v$VERSION" --title "Тихо $VERSION" --target main --generate-notes \
+              --notes "Ця версія опублікована в каталозі Mozilla: $AMO_URL — звідти Firefox встановлює й оновлює Тихо сам. Файли нижче — та сама підписана версія."
+          fi
+          cp "$FILE" tykho.xpi
+          gh release upload "v$VERSION" "$FILE" tykho.xpi --clobber
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates.json
+          git commit -m "updates.json: Тихо $VERSION з каталогу Mozilla" || exit 0
+          git push origin main

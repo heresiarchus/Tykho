@@ -1,6 +1,8 @@
 // Збирання: свіжі списки фільтрів + Public Suffix List → dist/tykho → dist/tykho-<версія>.xpi
-//   node build/build.mjs            — завантажити свіжі списки з мережі
-//   node build/build.mjs --offline  — використати збережені у vendor/
+//   node build/build.mjs                 — завантажити свіжі списки з мережі (і зберегти їх у vendor/)
+//   node build/build.mjs --offline       — використати збережені у vendor/ (відтворювана збірка для рецензентів AMO)
+//   node build/build.mjs --self-hosted   — версія для самостійного поширення: з update_url (оновлення з GitHub).
+//                                          Без прапорця — версія для каталогу addons.mozilla.org (оновлює сам Firefox).
 import { mkdirSync, rmSync, cpSync, writeFileSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { domainToASCII } from 'node:url';
@@ -10,6 +12,8 @@ import { tykhoScriptlets } from '../src/scriptlets/library.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const offline = process.argv.includes('--offline');
+const selfHosted = process.argv.includes('--self-hosted');
+const UPDATE_URL = 'https://raw.githubusercontent.com/heresiarchus/tykho/main/updates.json';
 const PSL_URL = 'https://raw.githubusercontent.com/publicsuffix/list/main/public_suffix_list.dat';
 const VENDOR = ROOT + 'vendor/';
 const OUT = ROOT + 'dist/tykho/';
@@ -40,7 +44,8 @@ const index = {};
 for (const l of LISTS) {
   if (l.local || !l.urls.length) {
     texts[l.id] = readFileSync(ROOT + `filters/${l.id}.txt`, 'utf8');
-    index[l.id] = { url: l.urls[0] || '', fetched: Date.now() };
+    // У відтворюваній збірці — та сама позначка часу, що й в оригінальній
+    index[l.id] = offline && prevIndex[l.id] ? prevIndex[l.id] : { url: l.urls[0] || '', fetched: Date.now() };
     continue;
   }
   const path = VENDOR + `lists/${l.id}.txt`;
@@ -105,9 +110,14 @@ writeFileSync(OUT + 'scriptlets/lib.js',
   `// Тихо: бібліотека скриптлетів (згенеровано з src/scriptlets/library.js)\n` +
   `Object.defineProperty(self, '__tykhoSL', { value: ${tykhoScriptlets.toString()}, configurable: true, writable: true });\n`);
 cpSync(ROOT + 'LICENSE', OUT + 'LICENSE');
+if (selfHosted) {
+  const mf = JSON.parse(readFileSync(OUT + 'manifest.json', 'utf8'));
+  mf.browser_specific_settings.gecko.update_url = UPDATE_URL;
+  writeFileSync(OUT + 'manifest.json', JSON.stringify(mf, null, 2) + '\n');
+}
 
 console.log('5. Пакування');
 const version = JSON.parse(readFileSync(OUT + 'manifest.json', 'utf8')).version;
 const xpi = ROOT + `dist/tykho-${version}.xpi`;
 execFileSync('zip', ['-q', '-r', '-9', '-X', xpi, '.'], { cwd: OUT });
-console.log(`   готово: dist/tykho-${version}.xpi`);
+console.log(`   готово: dist/tykho-${version}.xpi (${selfHosted ? 'самостійне поширення, оновлення з GitHub' : 'для addons.mozilla.org'})`);

@@ -10,8 +10,11 @@
     "build:offline": "node build/build.mjs --offline",
     "test": "node --test \"test/unit/*.test.mjs\"",
     "test:e2e": "node test/e2e/run.mjs",
-    "lint": "web-ext lint --source-dir dist/tykho --self-hosted",
-    "bump": "node build/bump.mjs"
+    "lint": "web-ext lint --source-dir dist/tykho",
+    "bump": "node build/bump.mjs",
+    "build:self-hosted": "node build/build.mjs --self-hosted",
+    "lint:self-hosted": "web-ext lint --source-dir dist/tykho --self-hosted",
+    "source": "bash build/source-package.sh"
   },
   "devDependencies": {
     "selenium-webdriver": "^4.55.0",

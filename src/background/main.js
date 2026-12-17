@@ -5,10 +5,10 @@ import { onBeforeRequest, initNet, allowDocument } from './net.js';
 import { initTabs, tabs, totals, scheduleBadge } from './tabs.js';
 import { initCosmetic, onCosmeticMessage, addPicked, clearPicked } from './cosmetic.js';
 import { initYouTube, updateYouTubeConfig } from './youtube.js';
-import { checkExtensionUpdate, updateState } from './updates.js';
+import { checkExtensionUpdate, updateState, SELF_HOSTED, newer } from './updates.js';
 import { initScriptlets, resetScriptlets, scriptletStats } from './scriptlets.js';
 import { initPages, onWallMessage, siteMode, setSiteMode, siteKey, wallInfo, openReader, getArticle, clearWalls } from './pages.js';
-import { LISTS } from '../lib/lists.js';
+import { LISTS, AMO_URL, INSTALL_URL } from '../lib/lists.js';
 import { hostOf } from '../lib/engine.js';
 import { normalizeSelector } from '../lib/compiler.js';
 
@@ -129,6 +129,7 @@ async function onMessage(msg, sender) {
         lists: LISTS.map(l => ({ id: l.id, title: l.title, on: !!(l.required || settings.lists[l.id]), required: !!l.required })),
         meta: await getListMeta(), stats: state.stats, total: totals.blocked, building: state.building, error: state.error,
         version: browser.runtime.getManifest().version, update: updateState,
+        channel: SELF_HOSTED ? 'github' : 'amo', installUrl: SELF_HOSTED ? INSTALL_URL : AMO_URL,
       };
 
     case 'userFilters:set':
@@ -236,6 +237,11 @@ browser.runtime.onInstalled.addListener(details => {
   const version = browser.runtime.getManifest().version;
   const { lastVersion } = await browser.storage.local.get('lastVersion');
   if (lastVersion && lastVersion !== version) await dropStoredLists().catch(console.error);
+  // До 1.2.0 зняття «стін» підписки було ввімкнене за замовчуванням: хто вже користувався Тихо, нічого не помітить
+  if (lastVersion && newer('1.2.0', lastVersion)) {
+    const { settings: saved } = await browser.storage.local.get('settings');
+    if (saved?.autoUnwall === undefined) { settings.autoUnwall = true; await saveSettings(); }
+  }
   if (lastVersion !== version) await browser.storage.local.set({ lastVersion: version });
   await initTabs();
   await initEngine();

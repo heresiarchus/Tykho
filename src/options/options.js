@@ -3,7 +3,7 @@ const send = msg => browser.runtime.sendMessage(msg);
 const fmt = n => new Intl.NumberFormat('uk-UA').format(n || 0);
 const date = t => new Date(t).toLocaleString('uk-UA', { dateStyle: 'medium', timeStyle: 'short' });
 const rtf = new Intl.RelativeTimeFormat('uk', { numeric: 'auto' });
-const INSTALL_URL = 'https://github.com/heresiarchus/Tykho/releases/latest/download/tykho.xpi';
+let installUrl = '';
 
 // «5 хвилин тому», «вчора», «3 дні тому»
 function ago(t) {
@@ -73,6 +73,18 @@ async function load() {
   const o = await send({ t: 'options:get' });
   $('version').textContent = o.version;
   showUpdate(o.update);
+  installUrl = o.installUrl;
+  $('install-url').value = installUrl;
+  const amo = o.channel === 'amo';
+  $('update-about').textContent = amo
+    ? 'Тихо встановлено з каталогу Mozilla: Firefox сам перевіряє нові версії (зазвичай раз на добу) і встановлює їх без вашої участі. ' +
+      'Перевірити вручну: about:addons → ⚙ → «Перевірити наявність оновлень». Списки фільтрів оновлюються окремо, див. нижче.'
+    : 'Firefox сам перевіряє нові версії розширення (зазвичай раз на добу) і встановлює їх без вашої участі. ' +
+      'Швидкі виправлення фільтрів приходять окремо, кожні 6 годин. Кнопка нижче перевіряє все одразу.';
+  $('check-row').hidden = amo;
+  $('install-about').textContent = amo
+    ? 'Відкрийте цю сторінку каталогу Mozilla у Firefox на іншому комп\'ютері й натисніть «Додати до Firefox».'
+    : 'Відкрийте це посилання у Firefox на іншому комп\'ютері й натисніть «Додати». Воно завжди веде на найновішу підписану версію.';
   for (const el of document.querySelectorAll('[data-key]')) el.checked = !!o.settings[el.dataset.key];
   $('allowlist').value = o.allowlist.join('\n');
   const auto = new Set(o.autoSoftSites);
@@ -176,10 +188,9 @@ $('reset').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------- інший комп'ютер
-$('install-url').value = INSTALL_URL;
 $('install-url').addEventListener('focus', e => e.target.select());
 $('copy-install').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(INSTALL_URL); $('copy-install').textContent = 'Скопійовано'; }
+  try { await navigator.clipboard.writeText(installUrl); $('copy-install').textContent = 'Скопійовано'; }
   catch { $('install-url').select(); $('copy-install').textContent = 'Ctrl+C'; }
   setTimeout(() => { $('copy-install').textContent = 'Копіювати'; }, 2000);
 });
