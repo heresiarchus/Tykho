@@ -122,6 +122,65 @@ setTimeout(() => {
 </script></body></html>`,
   },
 
+  // Синтаксис uBO, який раніше розумівся неправильно
+  'sl2.test/': {
+    body: () => `<!doctype html><html><head><meta charset="utf-8"><title>Скриптлети 2</title></head><body>
+${['a', 'b', 'c', 'd'].map(id => `<button id="${id}"${id === 'c' ? ' class="y"' : ''} onclick="(window.__c = window.__c || []).push(['${id}', performance.now()])">${id}</button>`).join('')}
+<script>
+setTimeout(() => {
+  const clicks = window.__c || [];
+  const t = Object.fromEntries(clicks);
+  window.__r = {
+    cfgA: window.cfgA, cfgB: window.cfgB, cfgC: window.cfgC,
+    max: Math.max(1, 2), min: Math.min(5, 100), round: Math.round(7.4),
+    order: clicks.map(c => c[0]).join(''), gap: t.b && t.a ? Math.round(t.b - t.a) : -1,
+    done: true,
+  };
+}, 2500);
+</script></body></html>`,
+  },
+
+  // Вікна, які відкриває сам користувач, і липкі (sticky) блоки — не «стіни»
+  'paper.test/dialog': {
+    body: () => `<!doctype html><html><head><meta charset="utf-8"><title>Вхід і бічна панель</title>
+<style>body{margin:0} .layout{display:flex} article{flex:1;padding:20px}
+aside{position:sticky;top:0;align-self:flex-start;width:30vw;height:100vh;background:#eef}
+#login{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:50}
+#login.open{display:flex} #login .box{background:#fff;padding:40px;width:60vw;height:50vh}
+#open{position:fixed;top:8px;left:8px;z-index:60}</style></head><body>
+<div class="layout"><article><h1>Стаття</h1>${paragraphs(12)}</article>
+<aside id="side"><h3>Premium</h3><p>Subscribe for unlimited digital access.</p></aside></div>
+<button id="open">Увійти</button>
+<div id="login" role="dialog" aria-modal="true"><div class="box"><h2>Sign in to continue reading</h2><p>Already a subscriber? Subscribe now.</p></div></div>
+<script>document.getElementById('open').onclick = () => document.getElementById('login').classList.add('open');
+window.__r = { done: true };</script></body></html>`,
+  },
+
+  // Увесь сайт — у fixed-обгортці з власною прокруткою (так роблять деякі застосунки)
+  'paper.test/app': {
+    body: () => `<!doctype html><html><head><meta charset="utf-8"><title>Застосунок</title>
+<style>body{margin:0} #app{position:fixed;inset:0;overflow:auto;background:#fff}
+#promo{position:fixed;left:25vw;top:30vh;width:50vw;height:40vh;background:#ffd;z-index:10}</style></head><body>
+<div id="app"><article><h1>Стаття в застосунку</h1>${paragraphs(10)}</article><footer>Subscribe to our premium newsletter</footer></div>
+<div id="promo"><h2>Subscribe</h2><p>Get premium access today.</p></div>
+<script>window.__r = { done: true };</script></body></html>`,
+  },
+
+  // Як на wsj.com: дані статті Next.js (self.__next_f, __NEXT_DATA__) згадують admiral,
+  // а фільтр uBO видаляє лише скрипт Admiral — завдяки excludes
+  'next.test/': {
+    body: () => `<!doctype html><html><head><meta charset="utf-8"><title>Next</title></head><body>
+<div id="art">Текст статті з сервера</div>
+<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"admiral":{"on":true},"text":"Повний текст статті"}}}</script>
+<script>self.__next_f = self.__next_f || []; self.__next_f.push([1, "{\\"cfg\\":{\\"admiral\\":true},\\"body\\":\\"Повний текст\\"}"]);</script>
+<script>window.__adm = 'admiral loaded';</script>
+<script>
+let data = null;
+try { data = JSON.parse(document.getElementById('__NEXT_DATA__').textContent).props.pageProps.text; } catch (e) { data = 'err'; }
+window.__r = { flight: (self.__next_f || []).length, adm: window.__adm || 'none', data, done: true };
+</script></body></html>`,
+  },
+
   // Повний текст лише в JSON-LD (як для пошуковиків), у DOM — тизер
   'paper.test/locked': {
     body: () => `<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>Закрита стаття</title>
@@ -161,4 +220,13 @@ export const v11Filters = [
   '||popads.test^$popup',
   '||bad.test^$document',
   '||adnet.wall.test^',
+  `sl2.test##+js(trusted-set, cfgA, 'json:{"on":true,"n":3}')`,
+  `sl2.test##+js(trusted-set, cfgB, '{"value": "iPhone"}')`,
+  'sl2.test##+js(trusted-set, cfgC, json:"visible")',
+  'sl2.test##+js(trusted-replace-argument, Math.max, 0, json:40)',
+  'sl2.test##+js(trusted-replace-argument, Math.min, 0, add:10)',
+  'sl2.test##+js(trusted-replace-argument, Math.round, 0, json:1, condition, /^9/)',
+  "sl2.test##+js(trusted-click-element, '#a, 400, #b')",
+  "sl2.test##+js(trusted-click-element, ';#c:is(.x, .y);#d', , 600)",
+  String.raw`next.test##+js(rmnt, script, admiral, excludes, '/,\\"|self\.__next|pageProps/')`,
 ].join('\n');

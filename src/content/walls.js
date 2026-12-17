@@ -14,21 +14,47 @@
   const ADBLOCK_CTX = /disable|turn off|whitelist|allowlist|pause|deaktivier|ausschalten|désactiv|desactiv|disattiv|вимкн|відключ|отключ|выключ|wyłącz|kapat|support us|unterstütz|soutenez|підтрима|поддерж/i;
   const PAYWALL = /subscri|abonn|\babo\b|abo-|jetzt (?:lesen|weiterlesen|testen|abonnieren)|weiterlesen mit|plus-artikel|\+ ?artikel|freischalten|підпис|передплат|подпис|suscr[ií]b|assin|abbona|premium|registrier|sign in to (?:continue|read)|log in to (?:continue|read)|create (?:a )?free account|already (?:a )?(?:subscriber|member)|unlimited (?:digital )?access|continue reading/i;
 
-  let lastClick = 0;
-  addEventListener('pointerdown', () => { lastClick = Date.now(); }, true);
-  addEventListener('keydown', () => { lastClick = Date.now(); }, true);
-
   const area = r => Math.max(0, r.width) * Math.max(0, r.height);
 
-  // Найзовнішній fixed/sticky-предок елемента (сам оверлей), якщо є
+  // Найзовнішній fixed-предок елемента (сам оверлей), якщо є.
+  // sticky — це шапки й бічні панелі у потоці сторінки, а не вікна поверх неї.
   function overlayRoot(el) {
     let root = null;
     for (let n = el; n && n !== D.body && n !== D.documentElement; n = n.parentElement) {
-      const cs = getComputedStyle(n);
-      if (cs.position === 'fixed' || cs.position === 'sticky') root = n;
+      if (getComputedStyle(n).position === 'fixed') root = n;
     }
     return root;
   }
+
+  // Контейнер, у якому сам текст статті (сайти, де вся сторінка — fixed-обгортка), — не вікно
+  function holdsContent(root) {
+    if (root.querySelector('article, main, [role="main"], [itemprop="articleBody"]')) return true;
+    let len = 0;
+    for (const p of root.querySelectorAll('p')) {
+      len += (p.textContent || '').trim().length;
+      if (len > 1500) return true;
+    }
+    return false;
+  }
+
+  // Вікна, які відкрив сам користувач (вхід, меню, пошук, галерея), автоматично не чіпаємо:
+  // усе, що з'явилося протягом 3 с після кліку чи клавіші, позначаємо як «своє».
+  let lastClick = 0;
+  const userOpened = new WeakSet();
+  let before = null;
+  function onUserAction() {
+    lastClick = Date.now();
+    if (before) return; // уже стежимо за попередньою дією
+    before = new Set(findOverlays(true));
+    for (const t of [400, 1200, 3000]) {
+      setTimeout(() => {
+        for (const r of findOverlays(true)) if (!before.has(r)) userOpened.add(r);
+        if (t === 3000) before = null;
+      }, t);
+    }
+  }
+  addEventListener('pointerdown', e => { if (e.isTrusted) onUserAction(); }, true);
+  addEventListener('keydown', e => { if (e.isTrusted) onUserAction(); }, true);
 
   function visible(el) {
     const cs = getComputedStyle(el);
@@ -37,22 +63,25 @@
     return r.width > 40 && r.height > 40;
   }
 
-  // Шукаємо вікно поверх вмісту: перебираємо стос елементів у кількох точках екрана
-  function findOverlays() {
+  // Шукаємо вікно поверх вмісту: перебираємо стос елементів у кількох точках екрана.
+  // all=true — без відсіювання (для знімка «що було до кліку»).
+  function findOverlays(all) {
     const vw = innerWidth, vh = innerHeight;
     const found = new Set();
+    const add = root => {
+      if (found.has(root) || !visible(root)) return;
+      if (!all && (userOpened.has(root) || holdsContent(root))) return;
+      found.add(root);
+    };
     for (const [x, y] of [[0.5, 0.5], [0.5, 0.3], [0.5, 0.75], [0.25, 0.5], [0.75, 0.5], [0.5, 0.92]]) {
       let stack;
       try { stack = D.elementsFromPoint(vw * x, vh * y); } catch { continue; }
       for (const el of stack.slice(0, 6)) {
         const root = overlayRoot(el);
-        if (root && !found.has(root) && visible(root)) found.add(root);
+        if (root) add(root);
       }
     }
-    for (const d of D.querySelectorAll('dialog[open], [aria-modal="true"]')) {
-      const root = overlayRoot(d) || d;
-      if (visible(root)) found.add(root);
-    }
+    for (const d of D.querySelectorAll('dialog[open], [aria-modal="true"]')) add(overlayRoot(d) || d);
     return [...found];
   }
 
@@ -175,7 +204,9 @@
 
   // Ручне «прибрати перешкоди» з меню розширення: будь-які великі вікна поверх тексту
   function clearAll() {
-    const roots = findOverlays().filter(r => {
+    // Користувач сам попросив — тож і «свої» вікна теж, але не контейнер зі статтею
+    const roots = findOverlays(true).filter(r => {
+      if (holdsContent(r)) return false;
       const a = area(r.getBoundingClientRect());
       return a > innerWidth * innerHeight * 0.1 || classify(r);
     });
