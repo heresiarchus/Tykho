@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тихо: сторінку заблоковано</title>
+<link rel="stylesheet" href="../ui/base.css">
+<link rel="stylesheet" href="blocked.css">
+</head>
+<body>
+<main class="card">
+  <img src="../icons/icon.svg" alt="" width="56" height="56">
+  <h1>Сторінку заблоковано</h1>
+  <p class="muted">Тихо не відкрив цю адресу: вона є у списку фільтрів як рекламна, шахрайська або шкідлива.</p>
+  <p class="url" id="url"></p>
+  <div class="row">
+    <button class="btn primary" id="back" type="button">Назад</button>
+    <button class="btn" id="go" type="button">Все одно відкрити</button>
+  </div>
+  <p class="muted small">«Все одно відкрити» дозволяє цей сайт до закриття браузера.</p>
+</main>
+<script src="blocked.js"></script>
+</body>
+</html>

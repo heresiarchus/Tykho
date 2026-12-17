@@ -1,12 +1,23 @@
 // Косметичне приховування. CSS вставляється як «користувацький» стиль (cssOrigin: user):
 // його немає в document.styleSheets, тож сторінка не бачить, що щось приховано.
-import { hostOf } from '../lib/engine.js';
+import { hostOf, importantize } from '../lib/engine.js';
 import { state, ready } from './engine-store.js';
 import { settings } from './settings.js';
 import { pageExempt } from './net.js';
 import { tabUrl, setTabUrl } from './tabs.js';
 
 const frames = new Map(); // "tab:frame" → {host, url, flags, injected:Set, off}
+
+// Атрибут для елементів, прихованих процедурними фільтрами: випадковий на кожен сеанс браузера
+const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => 'abcdefghijklmnopqrstuvwxyz'[b % 26]).join('');
+const PROC_TOKEN = rnd(9);
+const styleAttrs = new Map(); // css → атрибут
+function styleAttr(css) {
+  let a = styleAttrs.get(css);
+  if (!a) { a = PROC_TOKEN + '-' + rnd(4); styleAttrs.set(css, a); }
+  return a;
+}
+
 const fkey = (tabId, frameId) => tabId + ':' + frameId;
 
 function insert(tabId, frameId, code) {
@@ -67,7 +78,25 @@ export async function onCosmeticMessage(msg, sender) {
     frames.set(k, fs);
     if (!fs.off) insert(tabId, frameId, state.cos.baseCss(fs.host, fs.flags) + userCss(fs.host));
   }
-  if (msg.t === 'cos:init') return { on: !fs.off && !!state.cos, defer: settings.stealth };
+  if (msg.t === 'cos:init') {
+    const on = !fs.off && !!state.cos;
+    const res = { on, defer: settings.stealth };
+    if (!on) return res;
+    const proc = state.cos.proceduralFor(fs.host, fs.flags);
+    if (proc.length) {
+      const styles = {};
+      const css = [`[${PROC_TOKEN}]{display:none!important}`];
+      for (const ast of proc) {
+        if (ast.a && ast.a[0] === 'style' && !styles[ast.a[1]]) {
+          styles[ast.a[1]] = styleAttr(ast.a[1]);
+          css.push(`[${styles[ast.a[1]]}]{${importantize(ast.a[1])}}`);
+        }
+      }
+      await insert(tabId, frameId, css.join('\n'));
+      Object.assign(res, { proc, token: PROC_TOKEN, styles });
+    }
+    return res;
+  }
   if (msg.t === 'cos:tokens' && !fs.off) {
     const fresh = [];
     for (const t of msg.tokens) {

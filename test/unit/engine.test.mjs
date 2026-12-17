@@ -128,7 +128,7 @@ test('!#if препроцесор', () => {
 });
 
 test('невідомі/непідтримувані опції пропускають фільтр, а не ламають його', () => {
-  const { net, stats } = engine('||x.example^$csp=script-src none\n||y.example^$weirdopt\n@@||z.example^$genericblock');
+  const { net, stats } = engine('||x.example^$header=via:1.1\n||y.example^$weirdopt\n@@||z.example^$genericblock');
   assert.equal(stats.network, 0);
   assert.ok(!blocked(net, 'https://x.example/a'));
 });

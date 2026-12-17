@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { domainToASCII } from 'node:url';
 import { LISTS, fetchList } from '../src/lib/lists.js';
 import { compile } from '../src/lib/compiler.js';
+import { tykhoScriptlets } from '../src/scriptlets/library.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const offline = process.argv.includes('--offline');
@@ -32,7 +33,7 @@ async function cached(path, fetcher) {
 console.log('1. Списки фільтрів');
 const texts = {};
 for (const l of LISTS) {
-  if (!l.urls.length) { texts[l.id] = readFileSync(ROOT + `filters/${l.id}.txt`, 'utf8'); continue; }
+  if (l.local || !l.urls.length) { texts[l.id] = readFileSync(ROOT + `filters/${l.id}.txt`, 'utf8'); continue; }
   texts[l.id] = await cached(VENDOR + `lists/${l.id}.txt`, () => fetchList(l.urls));
   console.log(`   ${l.id}: ${(texts[l.id].length / 1024).toFixed(0)} КБ`);
 }
@@ -53,10 +54,15 @@ for (let line of pslRaw.split('\n')) {
 }
 
 console.log('3. Перевірочна компіляція');
-const defaults = LISTS.filter(l => l.defaultOn || l.required).map(l => texts[l.id]);
+const defaults = LISTS.filter(l => l.defaultOn || l.required)
+  .map(l => ({ text: texts[l.id], trusted: !!l.trusted, privacy: !!l.privacy }));
 const t0 = performance.now();
-const { stats } = compile(defaults);
-console.log(`   ${stats.network} мережевих, ${stats.cosmetic} косметичних, пропущено ${stats.skipped}; ${(performance.now() - t0).toFixed(0)} мс`);
+const compiled = compile(defaults);
+const { stats } = compiled;
+const ms = (performance.now() - t0).toFixed(0);
+console.log(`   ${stats.network} мережевих, ${stats.cosmetic} косметичних, ${stats.scriptlets} скриптлетів, ` +
+  `${stats.procedural} процедурних; пропущено ${stats.skipped}; ${ms} мс; JSON ${(JSON.stringify(compiled).length / 1048576).toFixed(1)} МБ`);
+if (stats.scriptletsUnsupported) console.log(`   непідтримуваних скриптлетів: ${stats.scriptletsUnsupported}`);
 
 console.log('4. Копіювання');
 rmSync(ROOT + 'dist', { recursive: true, force: true });
@@ -65,6 +71,12 @@ mkdirSync(OUT + 'lists', { recursive: true });
 mkdirSync(OUT + 'data', { recursive: true });
 for (const [id, text] of Object.entries(texts)) writeFileSync(OUT + `lists/${id}.txt`, text);
 writeFileSync(OUT + 'data/psl.dat', psl.join('\n'));
+// Бібліотека скриптлетів для MAIN-світу: звичайний (не модульний) скрипт, що на мить кладе функцію
+// в неперелічувану властивість; наступний фрагмент реєстрації забирає її й видаляє ще до скриптів сторінки.
+mkdirSync(OUT + 'scriptlets', { recursive: true });
+writeFileSync(OUT + 'scriptlets/lib.js',
+  `// Тихо: бібліотека скриптлетів (згенеровано з src/scriptlets/library.js)\n` +
+  `Object.defineProperty(self, '__tykhoSL', { value: ${tykhoScriptlets.toString()}, configurable: true, writable: true });\n`);
 cpSync(ROOT + 'LICENSE', OUT + 'LICENSE');
 
 console.log('5. Пакування');

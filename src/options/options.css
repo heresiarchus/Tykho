@@ -16,3 +16,5 @@ textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px s
   padding: 10px; font: 12.5px/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; resize: vertical; }
 textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .row { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+.update-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(82, 183, 136, .14); border: 1px solid rgba(82, 183, 136, .4); }
+.update-box .btn { text-decoration: none; }

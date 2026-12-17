@@ -1,11 +1,52 @@
 // Списки фільтрів. Перша URL-адреса — основна, решта — запасні.
+// Сховище проєкту: звідси приходять швидкі виправлення (filters/tykho.txt) і налаштування YouTube
+export const REPO_RAW = 'https://raw.githubusercontent.com/heresiarchus/tykho/main/';
+const UBO = 'https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/';
+const UBO_MIRROR = 'https://ublockorigin.github.io/uAssets/filters/';
+const UBO_CDN = 'https://cdn.jsdelivr.net/gh/uBlockOrigin/uAssetsCDN@main/filters/';
+const ubo = name => [UBO + name, UBO_MIRROR + name, UBO_CDN + name.replace(/\.txt$/, '.min.txt')];
+
+// Списки фільтрів. Перша URL-адреса — основна, решта — запасні.
+//   trusted — джерелу дозволені «довірені» скриптлети (trusted-*), як в uBO;
+//   privacy — список трекерів: у «м'якому» режимі його мережеві фільтри лишаються активними;
+//   ttlHours — як часто перевіряти оновлення;
+//   local — у збірку кладеться копія з filters/, а не з мережі.
 export const LISTS = [
   {
     id: 'tykho',
-    title: 'Тихо: YouTube, антиантиадблок',
-    urls: [],          // лише вбудований, оновлюється разом із розширенням
-    defaultOn: true,
-    required: true,
+    title: 'Тихо: YouTube, антиантиадблок, швидкі виправлення',
+    urls: [REPO_RAW + 'filters/tykho.txt'],
+    defaultOn: true, required: true, trusted: true, local: true, ttlHours: 6,
+  },
+  {
+    id: 'ubo-filters',
+    title: 'uBlock filters — реклама й антиадблок',
+    urls: ubo('filters.txt'),
+    defaultOn: true, trusted: true,
+  },
+  {
+    id: 'ubo-quick-fixes',
+    title: 'uBlock filters — швидкі виправлення',
+    urls: ubo('quick-fixes.txt'),
+    defaultOn: true, trusted: true, ttlHours: 12,
+  },
+  {
+    id: 'ubo-unbreak',
+    title: 'uBlock filters — розблокування поламаних сайтів',
+    urls: ubo('unbreak.txt'),
+    defaultOn: true, trusted: true,
+  },
+  {
+    id: 'ubo-privacy',
+    title: 'uBlock filters — приватність',
+    urls: ubo('privacy.txt'),
+    defaultOn: true, trusted: true, privacy: true,
+  },
+  {
+    id: 'ubo-badware',
+    title: 'uBlock filters — шкідливі сайти й шахрайство',
+    urls: ubo('badware.txt'),
+    defaultOn: true, trusted: true, privacy: true,
   },
   {
     id: 'easylist',
@@ -23,7 +64,7 @@ export const LISTS = [
       'https://raw.githubusercontent.com/easylist/easylist/gh-pages/easyprivacy.txt',
       'https://easylist.to/easylist/easyprivacy.txt',
     ],
-    defaultOn: true,
+    defaultOn: true, privacy: true,
   },
   {
     id: 'adguard-ua',
@@ -40,7 +81,21 @@ export const LISTS = [
     urls: ['https://raw.githubusercontent.com/easylist/ruadlist/master/RuAdList-uBO.txt'],
     defaultOn: false,
   },
+  {
+    id: 'ubo-cookies',
+    title: 'Банери згоди на cookie (uBlock annoyances)',
+    urls: ubo('annoyances-cookies.txt'),
+    defaultOn: false, trusted: true,
+  },
+  {
+    id: 'ubo-annoyances',
+    title: 'Набридливе: спливаючі вікна, «підпишіться», чати (uBlock annoyances)',
+    urls: ubo('annoyances-others.txt'),
+    defaultOn: false, trusted: true,
+  },
 ];
+
+export const DEFAULT_TTL_HOURS = 96;
 
 // Завантаження з підтримкою !#include (відносні шляхи до того ж каталогу).
 export async function fetchList(urls, fetchImpl = fetch, depth = 0) {

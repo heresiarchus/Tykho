@@ -4,21 +4,47 @@
 import { hostOf } from '../lib/engine.js';
 import { settings, isAllowlisted } from './settings.js';
 import { ready, state } from './engine-store.js';
+import { REPO_RAW } from '../lib/lists.js';
 
 // Перейменування ключа робить рекламні дані «невидимими» для плеєра
 // (той самий прийом, що й у фільтрах uBlock Origin для Firefox).
-const REPLACE = [
+// Список можна доповнити без нової версії: config/youtube.json у сховищі проєкту.
+const BUILTIN = [
   ['"adPlacements"', '"no_ads"'],
   ['"adSlots"', '"no_ads"'],
   ['"playerAds"', '"no_ads"'],
   ['"enforcementMessageViewModel"', '"no_enforcement"'],
 ];
 const CARRY = 48; // більше за найдовший ключ
+let REPLACE = BUILTIN;
 
 export function rewrite(s) {
-  if (s.indexOf('"ad') === -1 && s.indexOf('"playerAds"') === -1 && s.indexOf('"enforcement') === -1) return s;
   for (const [a, b] of REPLACE) if (s.includes(a)) s = s.split(a).join(b);
   return s;
+}
+
+// Перевірка віддаленої конфігурації: лише заміни виду "ключ" → "інший_ключ" (без зміни довжини потоку понад CARRY)
+const KEY = /^"[A-Za-z_][\w.-]{1,40}"$/;
+export function applyYouTubeConfig(cfg) {
+  const extra = [];
+  if (cfg && Array.isArray(cfg.replace)) {
+    for (const p of cfg.replace.slice(0, 32)) {
+      if (Array.isArray(p) && p.length === 2 && KEY.test(p[0]) && KEY.test(p[1]) && p[0] !== p[1]) extra.push([p[0], p[1]]);
+    }
+  }
+  const seen = new Set(BUILTIN.map(p => p[0]));
+  REPLACE = [...BUILTIN, ...extra.filter(p => !seen.has(p[0]) && seen.add(p[0]))];
+  return REPLACE.length - BUILTIN.length;
+}
+
+export async function updateYouTubeConfig() {
+  try {
+    const res = await fetch(REPO_RAW + 'config/youtube.json', { cache: 'no-cache' });
+    if (!res.ok) return;
+    const cfg = await res.json();
+    applyYouTubeConfig(cfg);
+    await browser.storage.local.set({ ytConfig: cfg });
+  } catch { /* лишаємо збережене */ }
 }
 
 // Видаляє з послідовності Shorts записи, позначені як реклама.
@@ -93,7 +119,13 @@ function onRequest(d) {
   if (API_RE.test(d.url) || PAGE_XHR_RE.test(d.url)) streamRewrite(d.requestId);
 }
 
+export async function loadYouTubeConfig() {
+  const { ytConfig } = await browser.storage.local.get('ytConfig');
+  if (ytConfig) applyYouTubeConfig(ytConfig);
+}
+
 export function initYouTube() {
+  loadYouTubeConfig().catch(() => {});
   browser.webRequest.onBeforeRequest.addListener(
     d => { if (!state.ready) return ready.then(() => onRequest(d)); onRequest(d); },
     {

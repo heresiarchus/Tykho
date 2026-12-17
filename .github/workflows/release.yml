@@ -1,0 +1,97 @@
+name: Release
+
+# Реліз: підняти версію (node build/bump.mjs 1.2.3), закомітити, поставити тег v1.2.3 і запушити тег.
+# Потрібні секрети репозиторію AMO_JWT_ISSUER і AMO_JWT_SECRET (ключі API з addons.mozilla.org):
+# AMO підписує розширення як «unlisted» (без публікації в каталозі), а Firefox сам оновлює його
+# за адресою update_url з manifest.json → updates.json у гілці main.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Версія
+        id: v
+        run: |
+          VERSION=$(node -p "require('./src/manifest.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::Тег $GITHUB_REF_NAME не збігається з версією v$VERSION у src/manifest.json"
+            exit 1
+          fi
+
+      - name: Збирання й тести
+        run: |
+          npm run build
+          npm test
+          npm run lint
+
+      - name: Підпис в AMO (unlisted)
+        id: sign
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "::warning::Немає секретів AMO_JWT_ISSUER / AMO_JWT_SECRET: реліз без підпису (лише Firefox Developer Edition / Nightly), updates.json не змінюється"
+            cp "dist/tykho-$VERSION.xpi" "tykho-$VERSION.xpi"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Вихідний код для Mozilla: scriptlets/lib.js генерується під час збирання
+          git archive --format=zip -o "$RUNNER_TEMP/tykho-source.zip" HEAD
+          npx web-ext sign --source-dir dist/tykho --channel unlisted \
+            --artifacts-dir web-ext-artifacts --approval-timeout 1800000 \
+            --upload-source-code "$RUNNER_TEMP/tykho-source.zip" \
+            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
+          cp web-ext-artifacts/*.xpi "tykho-$VERSION.xpi"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Реліз на GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+          SIGNED: ${{ steps.sign.outputs.signed }}
+        run: |
+          if [ "$SIGNED" = "true" ]; then NOTE="Підписано Mozilla (unlisted): встановлюється у звичайний Firefox і оновлюється автоматично."; \
+          else NOTE="Без підпису Mozilla: лише для Firefox Developer Edition / Nightly з xpinstall.signatures.required=false."; fi
+          if ! gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release create "v$VERSION" --title "Тихо $VERSION" --generate-notes --notes "$NOTE" --target "$GITHUB_SHA"
+          fi
+          gh release upload "v$VERSION" "tykho-$VERSION.xpi" --clobber
+
+      - name: Оновити updates.json у main
+        if: steps.sign.outputs.signed == 'true'
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          cp "tykho-$VERSION.xpi" /tmp/release.xpi
+          git fetch origin main
+          git checkout -B main origin/main
+          node build/update-manifest.mjs "$VERSION" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/tykho-$VERSION.xpi" /tmp/release.xpi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates.json
+          git commit -m "updates.json: Тихо $VERSION" || exit 0
+          git push origin main

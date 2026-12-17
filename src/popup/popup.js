@@ -15,26 +15,31 @@ async function refresh() {
   $('blocked').textContent = fmt(st.blocked);
   $('total').textContent = fmt(st.total);
 
-  const site = $('site');
   if (!st.http) {
     $('host').textContent = 'Службова сторінка';
-    $('state').textContent = 'Тут Тихо не працює';
-    $('state-hint').textContent = 'Відкрийте звичайний сайт';
-    $('site-on').disabled = true;
-    $('picker').disabled = true;
-    site.classList.add('off');
+    $('state-hint').textContent = 'Тут Тихо не працює — відкрийте звичайний сайт';
+    for (const b of document.querySelectorAll('[data-mode]')) b.disabled = true;
+    for (const id of ['picker', 'reader', 'unwall']) $(id).disabled = true;
     return;
   }
   $('host').textContent = st.host.replace(/^www\./, '');
-  const on = !st.allowlisted;
-  $('site-on').checked = on;
-  site.classList.toggle('off', !on);
-  $('state').textContent = on ? 'Захист увімкнено' : 'Захист вимкнено';
-  $('state-hint').textContent = on ? 'Реклама й трекери блокуються' : 'Сайт у білому списку';
-  $('picker').disabled = !on || !st.settings.enabled;
+  for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-checked', String(b.dataset.mode === st.mode));
+  $('state-hint').textContent = HINTS[st.mode] + (st.mode !== 'block' && st.site ? ` (для ${st.site})` : '');
+  const alerts = [];
+  if (st.mode === 'soft' && st.autoSoft) alerts.push('Сайт вимагав вимкнути блокувальник, тож Тихо сам увімкнув м\'який режим: реклама завантажується, але ви її не бачите.');
+  if (st.walls && st.walls.paywall) alerts.push('Вікно «оформіть підписку» прибрано: текст уже був на сторінці.');
+  $('alert').textContent = alerts.join(' ');
+  $('alert').hidden = !alerts.length;
+  $('picker').disabled = st.mode === 'off' || !st.settings.enabled;
   if (st.building) note('Фільтри оновлюються…');
   else if (st.error) note('Помилка фільтрів: ' + st.error);
 }
+
+const HINTS = {
+  block: 'Реклама й трекери блокуються',
+  soft: 'М\'який режим: реклама завантажується, але не показується; трекери блокуються',
+  off: 'Тихо нічого не змінює на цьому сайті',
+};
 
 function note(text) { const n = $('note'); n.textContent = text; n.hidden = !text; }
 const needReload = () => { $('reload').hidden = false; };
@@ -45,10 +50,24 @@ $('enabled').addEventListener('change', async e => {
   refresh();
 });
 
-$('site-on').addEventListener('change', async e => {
-  await send({ t: 'site:toggle', host: st.host, allow: !e.target.checked });
-  needReload();
-  refresh();
+for (const b of document.querySelectorAll('[data-mode]')) {
+  b.addEventListener('click', async () => {
+    if (b.dataset.mode === st.mode) return;
+    await send({ t: 'site:mode', host: st.host, mode: b.dataset.mode });
+    needReload();
+    refresh();
+  });
+}
+
+$('reader').addEventListener('click', async () => {
+  note('Шукаю текст статті…');
+  const r = await send({ t: 'reader:open', tabId: tab.id }).catch(e => ({ ok: false, error: String(e.message || e) }));
+  if (r && r.ok) window.close(); else note(r?.error || 'Не вдалося відкрити режим читання');
+});
+
+$('unwall').addEventListener('click', async () => {
+  const r = await send({ t: 'walls:clear', tabId: tab.id }).catch(() => null);
+  note(r && r.removed ? `Прибрано вікон: ${r.removed}. Прокрутку розблоковано.` : 'Вікон поверх тексту не знайдено. Прокрутку розблоковано.');
 });
 
 for (const el of document.querySelectorAll('[data-key]')) {

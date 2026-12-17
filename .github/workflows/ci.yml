@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['v*']
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Збирання (свіжі списки фільтрів і Public Suffix List → vendor/, dist/)
+        run: npm run build
+      - name: Юніт-тести
+        run: npm test
+      - name: Перевірка розширення (web-ext lint)
+        run: npm run lint
