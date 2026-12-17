@@ -18,3 +18,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .row { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
 .update-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(82, 183, 136, .14); border: 1px solid rgba(82, 183, 136, .4); }
 .update-box .btn { text-decoration: none; }
+.install { display: flex; gap: 8px; margin-top: 10px; }
+.install input { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.lists small.err { color: #e5989b; }
+label.btn { display: inline-block; }

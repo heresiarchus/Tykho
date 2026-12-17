@@ -1,10 +1,10 @@
 // Збирання: свіжі списки фільтрів + Public Suffix List → dist/tykho → dist/tykho-<версія>.xpi
 //   node build/build.mjs            — завантажити свіжі списки з мережі
 //   node build/build.mjs --offline  — використати збережені у vendor/
-import { mkdirSync, rmSync, cpSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdirSync, rmSync, cpSync, writeFileSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { domainToASCII } from 'node:url';
-import { LISTS, fetchList } from '../src/lib/lists.js';
+import { LISTS, fetchListSource } from '../src/lib/lists.js';
 import { compile } from '../src/lib/compiler.js';
 import { tykhoScriptlets } from '../src/scriptlets/library.js';
 
@@ -31,12 +31,38 @@ async function cached(path, fetcher) {
 }
 
 console.log('1. Списки фільтрів');
+// Для кожного вбудованого списку запам'ятовуємо адресу й час завантаження (lists/index.json):
+// розширення знатиме вік списку й одразу оновлюватиме його патчами (Diff-Path відносний до адреси).
 const texts = {};
+const INDEX = VENDOR + 'lists/index.json';
+const prevIndex = existsSync(INDEX) ? JSON.parse(readFileSync(INDEX, 'utf8')) : {};
+const index = {};
 for (const l of LISTS) {
-  if (l.local || !l.urls.length) { texts[l.id] = readFileSync(ROOT + `filters/${l.id}.txt`, 'utf8'); continue; }
-  texts[l.id] = await cached(VENDOR + `lists/${l.id}.txt`, () => fetchList(l.urls));
+  if (l.local || !l.urls.length) {
+    texts[l.id] = readFileSync(ROOT + `filters/${l.id}.txt`, 'utf8');
+    index[l.id] = { url: l.urls[0] || '', fetched: Date.now() };
+    continue;
+  }
+  const path = VENDOR + `lists/${l.id}.txt`;
+  let got = null;
+  if (!offline) {
+    try {
+      got = await fetchListSource(l.urls);
+      writeFileSync(path, got.text);
+      index[l.id] = { url: got.url, fetched: Date.now() };
+    } catch (e) {
+      console.warn(`  ! ${l.id}: не вдалося завантажити (${e.message}), беру збережену копію`);
+    }
+  }
+  if (!got) {
+    if (!existsSync(path)) throw new Error(`Немає ${path} — запустіть без --offline`);
+    got = { text: readFileSync(path, 'utf8') };
+    index[l.id] = prevIndex[l.id] || { url: l.urls[0], fetched: Math.round(statSync(path).mtimeMs) };
+  }
+  texts[l.id] = got.text;
   console.log(`   ${l.id}: ${(texts[l.id].length / 1024).toFixed(0)} КБ`);
 }
+writeFileSync(INDEX, JSON.stringify(index, null, 1));
 
 console.log('2. Public Suffix List');
 const pslRaw = await cached(VENDOR + 'psl.dat', async () => {
@@ -70,6 +96,7 @@ cpSync(ROOT + 'src', OUT, { recursive: true });
 mkdirSync(OUT + 'lists', { recursive: true });
 mkdirSync(OUT + 'data', { recursive: true });
 for (const [id, text] of Object.entries(texts)) writeFileSync(OUT + `lists/${id}.txt`, text);
+writeFileSync(OUT + 'lists/index.json', JSON.stringify(index));
 writeFileSync(OUT + 'data/psl.dat', psl.join('\n'));
 // Бібліотека скриптлетів для MAIN-світу: звичайний (не модульний) скрипт, що на мить кладе функцію
 // в неперелічувану властивість; наступний фрагмент реєстрації забирає її й видаляє ще до скриптів сторінки.

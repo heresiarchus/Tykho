@@ -35,7 +35,7 @@
         <label><span><b>Лічильник на значку</b><small>Скільки заблоковано на сторінці</small></span><span class="switch"><input type="checkbox" data-key="badge"><span></span></span></label>
         <label><span><b>М'який режим на сайтах зі «стіною» антиадблоку</b><small>Якщо сайт вимагає вимкнути блокувальник, Тихо пропускає його рекламу, але не показує її, і перезавантажує сторінку. Трекери блокуються й надалі</small></span><span class="switch"><input type="checkbox" data-key="autoSoft"><span></span></span></label>
         <label><span><b>Знімати вікна «оформіть підписку»</b><small>Лише якщо текст статті вже є на сторінці: вікно ховається, прокрутка й обрізаний текст відновлюються</small></span><span class="switch"><input type="checkbox" data-key="autoUnwall"><span></span></span></label>
-        <label><span><b>Автооновлення списків</b><small>Швидкі виправлення Тихо — кожні 6 годин, решта списків — раз на 4 дні</small></span><span class="switch"><input type="checkbox" data-key="autoUpdate"><span></span></span></label>
+        <label><span><b>Автооновлення списків</b><small>Як в uBlock Origin: списки uBO, EasyList і AdGuard підтягуються маленькими патчами щойно виходить нова версія (зазвичай кожні кілька годин); швидкі виправлення Тихо — кожні 6 годин</small></span><span class="switch"><input type="checkbox" data-key="autoUpdate"><span></span></span></label>
       </div>
     </section>
 
@@ -54,12 +54,31 @@
     </section>
 
     <section>
+      <h2>Встановити на іншому комп'ютері</h2>
+      <p class="muted small">Відкрийте це посилання у Firefox на іншому комп'ютері й натисніть «Додати». Воно завжди веде на найновішу підписану версію.
+        Налаштування самі не переносяться — збережіть їх у файл і відкрийте там кнопкою «Імпортувати».</p>
+      <div class="install">
+        <input type="text" id="install-url" readonly spellcheck="false">
+        <button class="btn primary" id="copy-install">Копіювати</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="export">Експортувати налаштування</button>
+        <label class="btn" for="import-file">Імпортувати…</label>
+        <input type="file" id="import-file" accept=".json,application/json" hidden>
+        <span class="muted" id="transfer-status"></span>
+      </div>
+    </section>
+
+    <section>
       <h2>Списки фільтрів</h2>
+      <p class="muted small">Як в uBlock Origin: коли виходить нова версія списку, Тихо завантажує лише зміни (патч на кілька кілобайтів) і перевіряє їх контрольною сумою.
+        Повністю список перевіряється рідше, за терміном, указаним у самому списку.</p>
       <div id="lists" class="lists"></div>
       <div class="row">
         <button class="btn primary" id="update">Оновити зараз</button>
         <span class="muted" id="update-status"></span>
       </div>
+      <p class="muted small" id="last-check"></p>
       <p class="muted small" id="stats"></p>
     </section>
 

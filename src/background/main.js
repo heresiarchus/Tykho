@@ -61,6 +61,7 @@ async function onMessage(msg, sender) {
         allowlisted: isAllowlisted(host), mode: siteMode(host), autoSoft: (settings.autoSoftSites || []).includes(key),
         walls: wallInfo(msg.tabId), blocked: t?.blocked || 0, total: totals.blocked,
         building: state.building, error: state.error,
+        update: updateState.latest ? { latest: updateState.latest, link: updateState.link } : null,
       };
     }
 
@@ -145,6 +146,20 @@ async function onMessage(msg, sender) {
       return { ok: true, list };
     }
 
+    case 'settings:export':
+      // Для перенесення на інший комп'ютер: усе, що задав користувач (без кешів і статистики)
+      return { tykho: 1, version: browser.runtime.getManifest().version, exported: new Date().toISOString(), settings: structuredClone(settings) };
+
+    case 'settings:import': {
+      const r = importSettings(msg.data);
+      if (!r.ok) return r;
+      await saveSettings();
+      await applyRuntime();
+      await rebuild();
+      clearPicked();
+      return { ok: !state.error, error: state.error, stats: state.stats };
+    }
+
     case 'settings:reset':
       Object.assign(settings, structuredClone(DEFAULTS));
       await saveSettings();
@@ -174,6 +189,24 @@ async function onMessage(msg, sender) {
       return { ok: true };
     }
   }
+}
+
+// Перевіряємо кожне поле: файл міг бути змінений вручну або взятий не від Тихо
+function importSettings(data) {
+  const src = data && data.tykho === 1 && data.settings;
+  if (!src || typeof src !== 'object') return { ok: false, error: 'це не файл налаштувань Тихо' };
+  const hosts = v => Array.isArray(v) ? [...new Set(v.map(x => normalizeHost(String(x))).filter(Boolean))] : [];
+  const next = structuredClone(DEFAULTS);
+  for (const k of BOOL_SETTINGS) if (typeof src[k] === 'boolean') next[k] = src[k];
+  if (src.lists && typeof src.lists === 'object') {
+    for (const l of LISTS) if (!l.required && typeof src.lists[l.id] === 'boolean') next.lists[l.id] = src.lists[l.id];
+  }
+  next.allowlist = hosts(src.allowlist);
+  next.softSites = hosts(src.softSites);
+  next.autoSoftSites = hosts(src.autoSoftSites).filter(h => next.softSites.includes(h));
+  if (typeof src.userFilters === 'string') next.userFilters = src.userFilters.slice(0, 2_000_000);
+  Object.assign(settings, next);
+  return { ok: true };
 }
 
 function pickPublic() {
@@ -207,6 +240,7 @@ browser.runtime.onInstalled.addListener(details => {
   await initTabs();
   await initEngine();
   await syncMainWorldScripts().catch(e => console.error('Тихо: реєстрація скриптів', e));
-  browser.alarms.create('tykho-update', { delayInMinutes: 5, periodInMinutes: 60 });
+  // Списки: перевірка за 2 хв після запуску й далі кожні 30 хв (мережа — лише коли комусь настав час)
+  browser.alarms.create('tykho-update', { delayInMinutes: 2, periodInMinutes: 30 });
   browser.alarms.onAlarm.addListener(a => { if (a.name === 'tykho-update') maybeAutoUpdate(); });
 })();
