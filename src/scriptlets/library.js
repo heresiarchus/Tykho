@@ -135,7 +135,7 @@ export function tykhoScriptlets(list, cfg) {
       undefined: undefined, false: false, true: true, null: null, "''": '', '""': '', emptyStr: '',
       noopFunc: function () {}, trueFunc: function () { return true; }, falseFunc: function () { return false; },
       throwFunc: function () { throw new Error(''); }, noopCallbackFunc: function () { return function () {}; },
-      emptyArr: [], emptyObj: {}, '[]': [], '{}': {}, yes: 'yes', no: 'no', NaN: NaN, '-1': -1,
+      emptyArr: [], emptyObj: {}, '[]': [], '{}': {}, yes: 'yes', no: 'no', NaN: NaN, '-1': -1, '': '',
     };
     if (O.prototype.hasOwnProperty.call(known, raw)) return known[raw];
     if (/^-?\d+$/.test(raw)) {
@@ -143,12 +143,15 @@ export function tykhoScriptlets(list, cfg) {
       if (trusted || Math.abs(n) <= 0x7FFF) return n;
       return INVALID;
     }
-    if (/^-?\d*\.\d+$/.test(raw) && trusted) return parseFloat(raw);
     if (trusted) {
-      if (raw.startsWith('{') || raw.startsWith('[') || raw.startsWith('"')) {
-        try { return JSONparse(raw); } catch { /* як рядок */ }
+      // Як в uBO (validateConstantFn): json:<JSON> або {"value": <JSON>}; інше — undefined
+      if (raw.startsWith('json:')) {
+        try { return JSONparse(raw.slice(5)); } catch { return INVALID; }
       }
-      return raw;
+      if (raw.startsWith('{') && raw.endsWith('}')) {
+        try { return JSONparse(raw).value; } catch { return INVALID; }
+      }
+      return undefined;
     }
     return INVALID;
   }
@@ -797,14 +800,19 @@ export function tykhoScriptlets(list, cfg) {
     const reNode = toRegex(nodeName, 'i', true);
     const rePat = toRegex(pattern, 'gms');
     const ex = extraArgs(extra);
-    const cond = ex.condition ? toRegex(ex.condition) : null;
+    // Як в uBO: includes (або condition) — вузол має містити; excludes — вузол НЕ має містити.
+    // excludes захищає потрібні скрипти, напр. дані статті Next.js (self.__next_f) на wsj.com.
+    const inc = ex.includes || ex.condition;
+    const reInc = inc ? toRegex(inc, 'ms') : null;
+    const reExc = ex.excludes ? toRegex(ex.excludes, 'ms') : null;
     let count = 0;
     const limit = ex.sedCount ? parseInt(ex.sedCount, 10) || 0 : 0;
     const handle = node => {
       if (!reNode.test(node.nodeName)) return;
       const before = node.textContent;
       if (!before) return;
-      if (cond && !cond.test(before)) return;
+      if (reInc) { reInc.lastIndex = 0; if (!reInc.test(before)) return; }
+      if (reExc) { reExc.lastIndex = 0; if (reExc.test(before)) return; }
       rePat.lastIndex = 0;
       if (!rePat.test(before)) return;
       rePat.lastIndex = 0;
@@ -1088,28 +1096,44 @@ export function tykhoScriptlets(list, cfg) {
       return fn(r);
     });
   }
+  // Як в uBO: позиція — число (від'ємне — з кінця) або this; значення — константа, json:…,
+  // {"value":…}, repl:/шаблон/заміна/ або add:<число>; condition — умова на старе значення.
   function trustedReplaceArgument(chain, argpos, argraw, ...extra) {
     if (!chain) return;
     const ex = extraArgs(extra);
-    const cond = ex.condition ? toRegex(ex.condition) : null;
+    const cond = ex.condition !== undefined ? toRegex(ex.condition) : null;
+    const isThis = argpos === 'this';
     const pos = parseInt(argpos, 10);
-    if (Number.isNaN(pos)) return;
-    let value;
-    let repl = null;
-    const m = /^repl:\/(.+)\/(.*)\/$/.exec(String(argraw || ''));
-    if (m) repl = { re: new NativeRegExp(m[1], 'g'), to: m[2] };
-    else {
-      value = constValue(argraw, true);
+    if (!isThis && Number.isNaN(pos)) return;
+    argraw = argraw === undefined ? '' : String(argraw);
+    let replace;
+    const m = /^repl:\/(.+)\/(.*)\/$/.exec(argraw);
+    if (m) {
+      let re;
+      try { re = new NativeRegExp(m[1], 'g'); } catch { return; }
+      replace = v => String(v).replace(re, m[2]);
+    } else if (argraw.startsWith('add:')) {
+      const delta = parseFloat(argraw.slice(4));
+      if (Number.isNaN(delta)) return;
+      replace = v => Number(v) + delta;
+    } else {
+      const value = constValue(argraw, true);
       if (value === INVALID) return;
+      replace = () => value;
     }
     const { owner, prop } = ownerOf(chain);
     if (!owner) return;
     wrapMethod(owner, prop, (target, thisArg, args) => {
+      if (isThis) {
+        if (cond && !cond.test(String(thisArg))) return R.apply(target, thisArg, args);
+        return R.apply(target, replace(thisArg), args);
+      }
       const i = pos < 0 ? args.length + pos : pos;
+      if (i < 0 || i >= args.length) return R.apply(target, thisArg, args);
       const orig = args[i];
       if (cond && !cond.test(String(orig))) return R.apply(target, thisArg, args);
       const a = args.slice();
-      a[i] = repl ? String(orig).replace(repl.re, repl.to) : value;
+      a[i] = replace(orig);
       return R.apply(target, thisArg, a);
     });
   }
@@ -1198,56 +1222,114 @@ export function tykhoScriptlets(list, cfg) {
     }, 1);
   }
 
+  // Як в uBO: кроки через кому (або через ; чи |, якщо рядок з них починається),
+  // числа — паузи (останнє число — скільки чекати на кожен елемент, типово 11 с),
+  // кроки з ! пропускаються; xpath:…, when-visible:…, «a >>> b» — усередину shadow DOM.
   function trustedClickElement(selectors, extraMatch, delay) {
     if (!selectors) return;
-    const steps = String(selectors).split(/\s*,\s*/).filter(Boolean);
-    const conds = String(extraMatch || '').split(/\s*,\s*/).filter(Boolean);
-    for (const c of conds) {
-      const m = /^(!)?(cookie|localStorageItem|localStorage):(.+?)(?:=(.*))?$/.exec(c);
-      if (!m) return;
-      let have = null;
-      if (m[2] === 'cookie') {
-        const parts = ('; ' + D.cookie).split('; ' + m[3] + '=');
-        have = parts.length > 1 ? parts.pop().split(';')[0] : null;
+    for (const c of String(extraMatch || '').split(',')) {
+      const i = c.indexOf(':');
+      const t = (i === -1 ? c : c.slice(0, i)).trim();
+      const not = t.startsWith('!');
+      const type = not ? t.slice(1) : t;
+      const spec = i === -1 ? '' : c.slice(i + 1).trim();
+      if (!spec || (type !== 'cookie' && type !== 'localStorage')) continue;
+      const m = /^\/(.+)\/(i?)$/.exec(spec);
+      let re;
+      try {
+        if (m) re = new NativeRegExp(m[1], m[2] || undefined);
+        else {
+          const e = spec.indexOf('=');
+          re = new NativeRegExp('^' + escapeRe(e === -1 ? spec : spec.slice(0, e).trim()) + '=' + escapeRe(e === -1 ? '' : spec.slice(e + 1).trim()));
+        }
+      } catch { return; }
+      const pairs = [];
+      if (type === 'cookie') {
+        for (const kv of String(D.cookie).split(/\s*;\s*/)) {
+          const e = kv.indexOf('=');
+          if (e > 0) pairs.push(kv.slice(0, e).trim() + '=' + kv.slice(e + 1).trim());
+        }
       } else {
-        try { have = W.localStorage.getItem(m[3]); } catch { have = null; }
+        try {
+          const ls = W.localStorage;
+          for (let k = 0; k < ls.length; k++) { const key = ls.key(k); pairs.push(key + '=' + ls.getItem(key)); }
+        } catch { /* ні */ }
       }
-      const ok = have !== null && (m[4] === undefined || toRegex(m[4]).test(have));
-      if (ok === !!m[1]) return;
+      if (pairs.some(x => re.test(x)) === not) return;
     }
-    let wait = parseInt(delay, 10);
-    if (!Number.isFinite(wait) || wait < 1) wait = 1;
-    wait = Math.min(wait, 10000);
-    const query = sel => {
-      const parts = sel.split(/\s*>>>\s*/);
-      let root = D;
-      let el = null;
-      for (let i = 0; i < parts.length; i++) {
-        try { el = root.querySelector(parts[i]); } catch { return null; }
-        if (!el) return null;
-        if (i < parts.length - 1) { root = el.shadowRoot; if (!root) return null; }
+    const raw = String(selectors);
+    let steps = (/^[;|]/.test(raw) ? raw.slice(1).split(raw[0]) : raw.split(','))
+      .map(x => x.trim()).filter(Boolean)
+      .map(x => /^\d+$/.test(x) ? Math.min(parseInt(x, 10), 60000) : x);
+    if (!steps.length) return;
+    const clickDelay = Math.min(parseInt(delay, 10) || 1, 60000);
+    for (let i = steps.length - 1; i > 0; i--) {
+      if (typeof steps[i] === 'string' && typeof steps[i - 1] === 'string') steps.splice(i, 0, clickDelay);
+    }
+    if (steps.length === 1 && delay !== undefined && delay !== '') steps.unshift(clickDelay);
+    if (typeof steps[steps.length - 1] !== 'number') steps.push(11000);
+    const limit = steps.pop();
+
+    const queryOne = (sel, ctx) => {
+      if (!sel.startsWith('xpath:')) return [...ctx.querySelectorAll(sel)];
+      const r = D.evaluate(sel.slice(6), ctx, null, 7, null);
+      const out = [];
+      for (let k = 0; k < r.snapshotLength; k++) out.push(r.snapshotItem(k));
+      return out;
+    };
+    const queryEx = (sel, ctx) => {
+      const pos = sel.indexOf(' >>> ');
+      if (pos === -1) return queryOne(sel, ctx);
+      const out = [];
+      for (const el of queryOne(sel.slice(0, pos).trim(), ctx)) {
+        if (el.shadowRoot) out.push(...queryEx(sel.slice(pos + 5).trim(), el.shadowRoot));
       }
-      return el;
+      return out;
     };
-    let i = 0;
-    let mo = null;
-    const deadline = Date.now() + 10000;
-    const stop = () => { if (mo) { mo.disconnect(); mo = null; } };
-    const tryStep = () => {
-      if (i >= steps.length || Date.now() > deadline) { stop(); return; }
-      const el = query(steps[i]);
-      if (!el) return;
-      i++;
-      timeout(() => {
-        try { el.click(); log('натиснуто', steps[i - 1]); } catch { /* ні */ }
-        tryStep();
-      }, wait);
+    const lookup = directive => {
+      const vis = directive.startsWith('when-visible:');
+      let els;
+      try { els = queryEx(vis ? directive.slice(13) : directive, D); } catch { return []; }
+      if (!vis) return els;
+      return els.filter(e => typeof e.checkVisibility !== 'function' || e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
     };
-    runAt(() => {
-      mo = observe(tryStep);
-      tryStep();
-      timeout(stop, 10000);
-    }, 'interactive');
+    const waitFor = directive => new Promise(resolve => {
+      const until = Date.now() + limit;
+      let mo = null, timer = 0, finished = false;
+      const finish = el => {
+        if (finished) return;
+        finished = true;
+        if (mo) mo.disconnect();
+        if (timer) R.apply(nativeClearTimeout, W, [timer]);
+        resolve(el);
+      };
+      const probe = () => {
+        const els = lookup(directive);
+        if (els.length) finish(els[0]);
+        else if (Date.now() >= until) finish(null);
+      };
+      probe();
+      if (finished) return;
+      let queued = false;
+      mo = new NativeMutationObserver(() => {
+        if (queued) return;
+        queued = true;
+        timeout(() => { queued = false; probe(); }, 1);
+      });
+      mo.observe(D, { childList: true, subtree: true, attributes: true });
+      timer = timeout(probe, limit + 5);
+    });
+    const sleepMs = ms => new Promise(r => timeout(r, ms));
+    const run = async () => {
+      for (const step of steps) {
+        if (typeof step === 'number') { await sleepMs(step); continue; }
+        if (step.startsWith('!')) continue;
+        const el = await waitFor(step);
+        if (!el) { log('не дочекались', step); return; }
+        try { el.click(); log('натиснуто', step); } catch { /* ні */ }
+      }
+    };
+    runAt(run, 'asap');
   }
 
   function trustedCreateHtml(parentSelector, html, duration) {

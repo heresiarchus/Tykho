@@ -209,6 +209,23 @@ try {
   const reg2 = await bg({ t: 'options:get' });
   check('реєстрація скриптлетів для хоста відбулась', reg2.scriptlets && reg2.scriptlets.registered, v => v >= 1);
 
+  console.log('\nСинтаксис uBO: json:, {"value"}, add:, кроки trusted-click-element:');
+  r = await loadResults(BASE('sl2.test') + '/');
+  check('trusted-set json:{…} → об\'єкт', r.cfgA, v => v && v.on === true && v.n === 3);
+  check('trusted-set {"value": …} → саме значення', r.cfgB, 'iPhone');
+  check('trusted-set json:"visible" → рядок без префікса', r.cfgC, 'visible');
+  check('trusted-replace-argument json:40', r.max, 40);
+  check('trusted-replace-argument add:10', r.min, 15);
+  check('trusted-replace-argument з condition не чіпає невідповідне', r.round, 7);
+  check('trusted-click-element: числові паузи між кроками', [r.order.indexOf('a') < r.order.indexOf('b'), r.gap], v => v[0] && v[1] >= 350);
+  check('trusted-click-element: роздільник ; і кома в селекторі', r.order.replace(/[ab]/g, ''), 'cd');
+
+  console.log('\nremove-node-text з excludes (як на wsj.com):');
+  r = await loadResults(BASE('next.test') + '/');
+  check('скрипт Admiral видалено', r.adm, 'none');
+  check('дані статті Next.js (self.__next_f) не зачеплено', r.flight, 1);
+  check('__NEXT_DATA__ (pageProps) не зачеплено', r.data, 'Повний текст статті');
+
   console.log('\nПроцедурні фільтри:');
   r = await loadResults(BASE('proc.test') + '/');
   check(':has(...:has-text()) — потрібний пост сховано, сусідній видно', [r.p1, r.p2], v => v[0] === 'none' && v[1] === 'block');
@@ -277,6 +294,24 @@ try {
   check('вікно «Subscribe to continue reading» прибрано', r.pwHidden, true);
   check('прокрутку розблоковано', r.overflow, v => v === 'auto' || v === 'visible');
   check('обрізаний текст розгорнуто', r.maxH, 'none');
+
+  console.log('\nВікна, які відкрив сам користувач, і липкі блоки:');
+  await loadResults(BASE('paper.test') + '/dialog');
+  await sleep(700);
+  await driver.findElement(By.id('open')).click();
+  await sleep(1500);
+  await driver.executeScript('window.scrollBy(0, 400)');
+  await sleep(8000); // планові перевірки на 2,5 / 5 / 9 с і перевірка після прокрутки
+  const dv = await pageVal(`[getComputedStyle(document.getElementById('login')).display, getComputedStyle(document.getElementById('side')).display]`);
+  check('вікно входу, відкрите кліком, лишилось на місці', dv[0], 'flex');
+  check('липка бічна панель зі словом Subscribe лишилась', dv[1], v => v !== 'none');
+
+  await loadResults(BASE('paper.test') + '/app');
+  await sleep(1200);
+  const cleared = await bg({ t: 'walls:clear', tabId: await tabIdFor(BASE('paper.test') + '/app') });
+  const av = await pageVal(`[getComputedStyle(document.getElementById('app')).display, getComputedStyle(document.getElementById('promo')).display]`);
+  check('«Прибрати вікна»: fixed-обгортку зі статтею не сховано', av[0], v => v !== 'none');
+  check('…а справжнє вікно прибрано', [av[1], cleared && cleared.error], v => v[0] === 'none' && !v[1]);
 
   console.log('\nРежим читання:');
   const readerCheck = async (path, label, minP) => {

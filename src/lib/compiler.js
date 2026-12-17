@@ -95,19 +95,27 @@ function parseDomainList(value, inc, exc, sep = '|') {
 
 // ---------------------------------------------------------------- препроцесор
 
+// Умови !#if як в uBO на Firefox (static-filtering-parser.js → preparserTokens).
+// cap_html_filtering — ХИБНА: HTML-фільтрів (##^) і $replace у Тихо немає, тож беремо
+// запасні гілки !#if !cap_html_filtering (там скриптлети), а не губимо обидві.
+// cap_ipaddress — хибна: $ipaddress не підтримується. Невідомі умови — хибні, як в uBO.
 const PREPROCESSOR_TRUE = new Set([
-  'env_firefox', 'env_gecko', 'cap_html_filtering', 'cap_user_stylesheet', 'true',
-  'env_mv2', 'adguard_ext_firefox',
+  'ext_ublock', 'env_firefox', 'adguard_ext_firefox', 'cap_user_stylesheet', 'true',
 ]);
 
-function evalCondition(expr) {
-  // Підтримуємо прості вирази: a, !a, a && b, a || b
-  const orParts = expr.split('||');
-  return orParts.some(part => part.split('&&').every(t => {
-    t = t.trim().replace(/[()]/g, '');
-    if (t.startsWith('!')) return !PREPROCESSOR_TRUE.has(t.slice(1).trim());
-    return PREPROCESSOR_TRUE.has(t);
-  }));
+// Вираз умови: назви, !, &&, ||, дужки (пріоритет як у JS)
+export function evalCondition(expr) {
+  const toks = String(expr).match(/&&|\|\||[!()]|[A-Za-z_][\w-]*/g) || [];
+  let i = 0;
+  const atom = () => {
+    const t = toks[i++];
+    if (t === '!') return !atom();
+    if (t === '(') { const v = or(); if (toks[i] === ')') i++; return v; }
+    return t !== undefined && PREPROCESSOR_TRUE.has(t);
+  };
+  const and = () => { let v = atom(); while (toks[i] === '&&') { i++; const r = atom(); v = v && r; } return v; };
+  const or = () => { let v = and(); while (toks[i] === '||') { i++; const r = and(); v = v || r; } return v; };
+  return or();
 }
 
 export function* preprocess(text) {
