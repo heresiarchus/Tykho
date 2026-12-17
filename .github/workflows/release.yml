@@ -38,6 +38,11 @@ jobs:
             echo "::error::Тег $GITHUB_REF_NAME не збігається з версією v$VERSION у src/manifest.json"
             exit 1
           fi
+          # Версія вже підписана й опублікована — Mozilla не прийме її вдруге
+          if node -e "const u=require('./updates.json').addons['tykho@tykho.local'].updates; process.exit(u.some(x => x.version === process.argv[1]) ? 0 : 1)" "$VERSION"; then
+            echo "::error::Версія $VERSION уже випущена (є в updates.json). Спершу злийте в main зміни з новою версією (npm run bump -- X.Y.Z), тоді запускайте Release."
+            exit 1
+          fi
 
       - name: Збирання й тести
         run: |
