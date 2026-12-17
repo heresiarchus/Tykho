@@ -1,7 +1,18 @@
 {
   "addons": {
     "tykho@tykho.local": {
-      "updates": []
+      "updates": [
+        {
+          "version": "1.1.0",
+          "update_link": "https://github.com/heresiarchus/Tykho/releases/download/v1.1.0/tykho-1.1.0.xpi",
+          "update_hash": "sha256:5523621378ac922ae047df9e310684567ed68d36c04df0f1388841e6afb4d8ff",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "140.0"
+            }
+          }
+        }
+      ]
     }
   }
 }
