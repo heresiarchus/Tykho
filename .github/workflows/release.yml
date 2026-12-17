@@ -58,8 +58,11 @@ jobs:
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # Вихідний код для Mozilla: scriptlets/lib.js генерується під час збирання
+          git archive --format=zip -o "$RUNNER_TEMP/tykho-source.zip" HEAD
           npx web-ext sign --source-dir dist/tykho --channel unlisted \
             --artifacts-dir web-ext-artifacts --approval-timeout 1800000 \
+            --upload-source-code "$RUNNER_TEMP/tykho-source.zip" \
             --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
           cp web-ext-artifacts/*.xpi "tykho-$VERSION.xpi"
           echo "signed=true" >> "$GITHUB_OUTPUT"
