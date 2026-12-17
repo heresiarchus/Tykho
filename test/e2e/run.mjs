@@ -290,6 +290,8 @@ try {
   await bg({ t: 'site:mode', host: 'wall.test', mode: 'block' });
 
   console.log('\n«Стіна» підписки (текст уже на сторінці):');
+  check('зняття «стін» підписки за замовчуванням вимкнене (вмикає користувач)', (await bg({ t: 'options:get' })).settings.autoUnwall, false);
+  await bg({ t: 'setting:set', key: 'autoUnwall', value: true });
   r = await loadResults(BASE('paper.test') + '/article', 15000);
   check('вікно «Subscribe to continue reading» прибрано', r.pwHidden, true);
   check('прокрутку розблоковано', r.overflow, v => v === 'auto' || v === 'visible');
@@ -345,6 +347,38 @@ try {
   check('…джерело — первинний HTML', rh && rh.note, v => typeof v === 'string' && v.includes('первинний HTML'));
 
   await bg({ t: 'userFilters:set', text: '' });
+
+  console.log('\nОновлення списків і перенесення на інший комп\'ютер:');
+  const om = await bg({ t: 'options:get' });
+  check('стан вбудованого списку: дата збірки й джерело з патчами', om.meta['ubo-filters'],
+    m => m && m.bundled === true && m.updated > 0 && m.url.includes('uAssetsCDN'));
+  check('попап: немає банера оновлення, поки нової версії немає', (await bg({ t: 'popup:get', tabId: -1, url: BASE('news.test') + '/' })).update, null);
+  const exp = await bg({ t: 'settings:export' });
+  check('експорт налаштувань', exp, e => e && e.tykho === 1 && e.settings && Array.isArray(e.settings.allowlist) && typeof e.settings.lists === 'object');
+  await bg({ t: 'allowlist:set', list: ['changed.test'] });
+  const imp = await bg({
+    t: 'settings:import',
+    data: { ...exp, settings: { ...exp.settings, allowlist: ['https://www.moved.test/page', 'bad host!!'], lists: { ...exp.settings.lists, ruadlist: true }, stealth: 'yes' } },
+  });
+  check('імпорт налаштувань', imp.ok, true);
+  const after = await bg({ t: 'options:get' });
+  check('…білий список і вибір списків перенесено, сміття відкинуто',
+    [after.allowlist, after.lists.find(l => l.id === 'ruadlist').on, after.settings.stealth],
+    v => v[0].length === 1 && v[0][0] === 'moved.test' && v[1] === true && v[2] === true);
+  check('чужий файл не імпортується', (await bg({ t: 'settings:import', data: { foo: 1 } })).ok, false);
+  check('повернути налаштування з експорту', (await bg({ t: 'settings:import', data: exp })).ok, true);
+
+  await driver.switchTo().window(extHandle);
+  await driver.executeScript('document.documentElement.dataset.stale = 1; location.reload()');
+  await driver.wait(async () => driver.executeScript("return document.readyState === 'complete' && !document.documentElement.dataset.stale && document.querySelectorAll('#lists small').length > 5 && !!document.getElementById('install-url').value").catch(() => false), 10000);
+  const ui = await driver.executeScript(`return {
+    install: document.getElementById('install-url').value,
+    status: [...document.querySelectorAll('#lists small')].map(s => s.textContent),
+    last: document.getElementById('last-check').textContent,
+  }`);
+  await driver.switchTo().window(mainHandle);
+  check('налаштування: посилання на сторінку в каталозі Mozilla', ui.install, 'https://addons.mozilla.org/firefox/addon/tykho/');
+  check('налаштування: стан кожного списку', ui.status, s => s.filter(t => /версія з інсталятора/i.test(t)).length >= 5);
 
   if (SHOTS) {
     mkdirSync(SHOTS, { recursive: true });

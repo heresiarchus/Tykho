@@ -1,13 +1,29 @@
 name: Release
 
-# Реліз: підняти версію (node build/bump.mjs 1.2.3), закомітити, поставити тег v1.2.3 і запушити тег.
-# Потрібні секрети репозиторію AMO_JWT_ISSUER і AMO_JWT_SECRET (ключі API з addons.mozilla.org):
-# AMO підписує розширення як «unlisted» (без публікації в каталозі), а Firefox сам оновлює його
-# за адресою update_url з manifest.json → updates.json у гілці main.
+# Реліз: підняти версію (npm run bump -- 1.2.3), закомітити, злити в main і запустити цей процес
+# (Actions → Release → Run workflow) або запушити тег v1.2.3.
+# Потрібні секрети репозиторію AMO_JWT_ISSUER і AMO_JWT_SECRET (ключі API з addons.mozilla.org).
+#
+# Канали:
+#  • listed (основний) — версія йде в каталог addons.mozilla.org. Mozilla перевіряє її (зазвичай до доби)
+#    і публікує; далі Firefox у всіх користувачів оновлює Тихо сам. Після публікації процес «AMO → GitHub»
+#    кладе той самий підписаний файл у реліз на GitHub і в updates.json.
+#    Перша публікація в каталозі: увімкніть «listing» — разом із версією надішлеться опис сторінки (amo/listing.json).
+#  • unlisted (запасний) — підпис без публікації в каталозі, файл і updates.json на GitHub (як до 1.2.0).
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      channel:
+        description: 'listed — каталог Mozilla (основний); unlisted — лише GitHub (запасний)'
+        type: choice
+        options: [listed, unlisted]
+        default: listed
+      listing:
+        description: 'Надіслати й опис сторінки в каталозі (amo/listing.json) — потрібно для першої публікації'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -19,6 +35,8 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      CHANNEL: ${{ inputs.channel || 'listed' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,12 +64,39 @@ jobs:
 
       - name: Збирання й тести
         run: |
-          npm run build
+          if [ "$CHANNEL" = "unlisted" ]; then npm run build -- --self-hosted; else npm run build; fi
           npm test
-          npm run lint
+          if [ "$CHANNEL" = "unlisted" ]; then npm run lint:self-hosted; else npm run lint; fi
+          # Вихідний код для Mozilla: усе з git + списки фільтрів, з яких зібрано саме цю версію (vendor/)
+          bash build/source-package.sh "$RUNNER_TEMP/tykho-source.zip"
 
-      - name: Підпис в AMO (unlisted)
+      - name: Каталог Mozilla (listed)
+        if: env.CHANNEL == 'listed'
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          VERSION: ${{ steps.v.outputs.version }}
+          LISTING: ${{ inputs.listing }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "::error::Немає секретів AMO_JWT_ISSUER / AMO_JWT_SECRET"
+            exit 1
+          fi
+          META=amo/version.json
+          if [ "$LISTING" = "true" ]; then META=amo/listing.json; fi
+          npx web-ext sign --source-dir dist/tykho --channel listed --amo-metadata "$META" \
+            --approval-timeout 0 --upload-source-code "$RUNNER_TEMP/tykho-source.zip" \
+            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
+          {
+            echo "### Тихо $VERSION надіслано в каталог Mozilla"
+            echo "Mozilla перевіряє версію (зазвичай до доби, інколи довше) і публікує її. Після цього Firefox у всіх користувачів оновить Тихо сам,"
+            echo "а процес «AMO → GitHub» протягом години додасть підписаний файл у реліз на GitHub і в updates.json."
+            echo "Стан перевірки: https://addons.mozilla.org/developers/addons"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Підпис без каталогу (unlisted)
         id: sign
+        if: env.CHANNEL == 'unlisted'
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
@@ -63,8 +108,6 @@ jobs:
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Вихідний код для Mozilla: scriptlets/lib.js генерується під час збирання
-          git archive --format=zip -o "$RUNNER_TEMP/tykho-source.zip" HEAD
           npx web-ext sign --source-dir dist/tykho --channel unlisted \
             --artifacts-dir web-ext-artifacts --approval-timeout 1800000 \
             --upload-source-code "$RUNNER_TEMP/tykho-source.zip" \
@@ -72,7 +115,8 @@ jobs:
           cp web-ext-artifacts/*.xpi "tykho-$VERSION.xpi"
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Реліз на GitHub
+      - name: Реліз на GitHub (unlisted)
+        if: env.CHANNEL == 'unlisted'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.v.outputs.version }}
@@ -84,9 +128,14 @@ jobs:
             gh release create "v$VERSION" --title "Тихо $VERSION" --generate-notes --notes "$NOTE" --target "$GITHUB_SHA"
           fi
           gh release upload "v$VERSION" "tykho-$VERSION.xpi" --clobber
+          # Постійне посилання для встановлення: …/releases/latest/download/tykho.xpi
+          if [ "$SIGNED" = "true" ]; then
+            cp "tykho-$VERSION.xpi" tykho.xpi
+            gh release upload "v$VERSION" tykho.xpi --clobber
+          fi
 
-      - name: Оновити updates.json у main
-        if: steps.sign.outputs.signed == 'true'
+      - name: Оновити updates.json у main (unlisted)
+        if: env.CHANNEL == 'unlisted' && steps.sign.outputs.signed == 'true'
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: |

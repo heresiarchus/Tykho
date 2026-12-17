@@ -1,7 +1,8 @@
 // Завантаження, компіляція й кешування рушія фільтрів.
 import { PSL } from '../lib/psl.js';
 import { NetEngine, CosmeticEngine } from '../lib/engine.js';
-import { LISTS, fetchList, DEFAULT_TTL_HOURS } from '../lib/lists.js';
+import { LISTS, fetchListSource, DEFAULT_TTL_HOURS } from '../lib/lists.js';
+import { diffUpdate, parseHeader, patchDueTime } from '../lib/diff.js';
 import { settings } from './settings.js';
 
 export const state = { psl: null, net: null, cos: null, ready: false, stats: null, building: false, error: '' };
@@ -109,31 +110,104 @@ function emptyNetwork() {
   return { filters: [], block: b(), important: b(), allow: b(), redirect: b(), docAllow: b(), cosmeticAllow: b() };
 }
 
-// Оновлення списків з мережі. force — усі списки (кнопка в налаштуваннях), інакше лише ті, чий час минув.
-// Повертає звіт по кожному списку.
-export async function updateLists({ force = true } = {}) {
+// ---------------------------------------------------------------- оновлення списків
+// Як в uBlock Origin:
+//  • списки з «! Diff-Path:» (uBO, EasyList, EasyPrivacy через дзеркало uBO, AdGuard) оновлюються
+//    патчами — щойно виходить нова версія (зазвичай кожні кілька годин), а качаються кілобайти;
+//  • повністю список перевіряється раз на «! Expires:» зі списку (або ttlHours) — умовним запитом:
+//    якщо на сервері нічого не змінилось, відповідь порожня (304) і перекомпіляції немає;
+//  • збій патча — одразу повне завантаження; мережева помилка — повтор за годину.
+const HOUR = 36e5;
+const DAY = 864e5;
+
+let bundled = null;
+async function bundledIndex() {
+  if (!bundled) {
+    try { bundled = await (await fetch(browser.runtime.getURL('lists/index.json'))).json(); } catch { bundled = {}; }
+  }
+  return bundled;
+}
+
+function fullInterval(l, m) {
+  let ms = m.expires || DEFAULT_TTL_HOURS * HOUR;
+  if (l.ttlHours) ms = Math.min(ms, l.ttlHours * HOUR);
+  return Math.max(HOUR, Math.min(ms, 7 * DAY));
+}
+
+function nextDiffFrom(text, now) {
+  const h = parseHeader(text);
+  if (!h.diffPath) return 0;
+  const due = patchDueTime(h.diffPath, h.diffExpires);
+  return due > now ? due : now + HOUR;
+}
+
+// Стан списку: збережений або, для вбудованого, — з lists/index.json збірки
+function metaFor(l, meta, idx) {
+  const b = idx[l.id] || {};
+  return { checked: b.fetched || 0, updated: b.fetched || 0, url: b.url || '', bundled: true, ...meta[l.id] };
+}
+
+// force — усі списки одразу повністю (кнопка «Оновити зараз»), інакше — лише ті, кому час.
+// Повертає звіт по кожному списку. Запуски йдуть по черзі (таймер і кнопка не заважають одне одному).
+let updateQueue = Promise.resolve();
+export function updateLists(opts) {
+  const run = updateQueue.then(() => runUpdate(opts));
+  updateQueue = run.catch(() => {});
+  return run;
+}
+
+async function runUpdate({ force = true } = {}) {
   const meta = await listMeta();
-  const report = [];
+  const idx = await bundledIndex();
   const now = Date.now();
+  const patchCache = new Map(); // один пакетний патч uBO — на всі його списки
+  const report = [];
   let changed = false;
   for (const l of enabledLists()) {
     if (!l.urls.length) continue;
-    const ttl = (l.ttlHours || DEFAULT_TTL_HOURS) * 3600 * 1000;
-    if (!force && now - (meta[l.id]?.checked || 0) < ttl) continue;
-    try {
-      const text = await fetchList(l.urls);
-      const hash = fnv(text);
-      meta[l.id] = { ...meta[l.id], checked: now };
-      if (meta[l.id].hash !== hash) {
-        await browser.storage.local.set({ ['list:' + l.id]: text });
-        meta[l.id] = { checked: now, updated: now, size: text.length, hash };
-        changed = true;
-      }
-      report.push({ id: l.id, ok: true, size: text.length });
-    } catch (e) {
-      meta[l.id] = { ...meta[l.id], checked: now - ttl + 3600 * 1000 }; // повторна спроба за годину
-      report.push({ id: l.id, ok: false, error: String(e.message || e) });
+    const m = metaFor(l, meta, idx);
+    let text = null, how = '', error = '';
+    let full = force || now - (m.checked || 0) >= fullInterval(l, m) || (m.retryAt > 0 && now >= m.retryAt);
+
+    if (!full && (m.nextDiff === undefined || now >= m.nextDiff)) {
+      const r = await diffUpdate(await listText(l.id), m.url || l.urls[0], { now, cache: patchCache });
+      m.polled = now;
+      // Після патча текст збігається з серверним (звірено контрольною сумою) — це рівноцінно повному завантаженню
+      if (r.status === 'updated') { text = r.text; how = 'diff'; m.checked = now; m.patches = (m.patches || 0) + r.applied; }
+      else if (r.status === 'wait') m.nextDiff = r.next || now + HOUR;
+      else if (r.status === 'nodiff') m.nextDiff = now + 12 * HOUR;
+      else if (r.status === 'error') { m.nextDiff = now + HOUR; error = r.error || 'мережа'; }
+      else full = true; // fail / stale — патч не підходить або ланцюжок обірвано
     }
+
+    if (full && text === null) {
+      try {
+        const r = await fetchListSource(l.urls);
+        text = r.text; m.url = r.url; how = 'full'; m.checked = now; m.polled = now;
+      } catch (e) {
+        error = String(e.message || e);
+        m.retryAt = now + HOUR;
+      }
+    }
+
+    let fresh = false;
+    if (text !== null) {
+      const hash = fnv(text);
+      if (m.hash === undefined) m.hash = fnv(await listText(l.id)); // вбудована копія
+      if (hash !== m.hash) {
+        await browser.storage.local.set({ ['list:' + l.id]: text });
+        Object.assign(m, { hash, size: text.length, updated: now, how, bundled: false });
+        changed = fresh = true;
+      }
+      const h = parseHeader(text);
+      m.expires = h.expires;
+      m.nextDiff = nextDiffFrom(text, now);
+      m.retryAt = 0;
+      error = '';
+    }
+    m.error = error;
+    meta[l.id] = m;
+    report.push({ id: l.id, ok: !error, how, changed: fresh, error, size: m.size || 0 });
   }
   meta._lastCheck = now;
   await browser.storage.local.set({ listMeta: meta });
@@ -147,4 +221,11 @@ export async function dropStoredLists() {
   await browser.storage.local.remove([...keys, 'listMeta', 'engineCache']);
 }
 
-export async function getListMeta() { return listMeta(); }
+// Стан усіх списків для сторінки налаштувань (вбудовані — з даними збірки)
+export async function getListMeta() {
+  const meta = await listMeta();
+  const idx = await bundledIndex();
+  const out = { _lastCheck: meta._lastCheck || 0 };
+  for (const l of LISTS) out[l.id] = metaFor(l, meta, idx);
+  return out;
+}

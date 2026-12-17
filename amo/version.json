@@ -1,0 +1,9 @@
+{
+  "version": {
+    "license": "GPL-3.0-only",
+    "compatibility": [
+      "firefox"
+    ],
+    "approval_notes": "Source code and exact rebuild instructions: AMO-REVIEW.md in the uploaded source archive (npm ci && npm run build:offline, output in dist/tykho/; filter lists the release was built from are in vendor/). No minification or bundling. Downloaded filter lists are data only; scriptlets are bundled in src/scriptlets/library.js. Collects no data. No account needed for testing."
+  }
+}

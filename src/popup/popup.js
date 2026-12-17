@@ -14,6 +14,11 @@ async function refresh() {
   for (const el of document.querySelectorAll('[data-key]')) el.checked = !!st.settings[el.dataset.key];
   $('blocked').textContent = fmt(st.blocked);
   $('total').textContent = fmt(st.total);
+  if (st.update) {
+    $('update').textContent = `Вийшла версія ${st.update.latest} — встановити зараз`;
+    $('update').href = st.update.link;
+    $('update').hidden = false;
+  }
 
   if (!st.http) {
     $('host').textContent = 'Службова сторінка';
@@ -79,6 +84,11 @@ for (const el of document.querySelectorAll('[data-key]')) {
 
 $('reload').addEventListener('click', () => { browser.tabs.reload(tab.id); window.close(); });
 $('options').addEventListener('click', () => { browser.runtime.openOptionsPage(); window.close(); });
+$('update').addEventListener('click', e => {
+  e.preventDefault();
+  browser.tabs.create({ url: st.update.link });
+  window.close();
+});
 $('picker').addEventListener('click', async () => {
   try { await send({ t: 'picker:start', tabId: tab.id }); window.close(); }
   catch { note('Піпетка недоступна на цій сторінці'); }

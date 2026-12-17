@@ -5,10 +5,10 @@ import { onBeforeRequest, initNet, allowDocument } from './net.js';
 import { initTabs, tabs, totals, scheduleBadge } from './tabs.js';
 import { initCosmetic, onCosmeticMessage, addPicked, clearPicked } from './cosmetic.js';
 import { initYouTube, updateYouTubeConfig } from './youtube.js';
-import { checkExtensionUpdate, updateState } from './updates.js';
+import { checkExtensionUpdate, updateState, SELF_HOSTED, newer } from './updates.js';
 import { initScriptlets, resetScriptlets, scriptletStats } from './scriptlets.js';
 import { initPages, onWallMessage, siteMode, setSiteMode, siteKey, wallInfo, openReader, getArticle, clearWalls } from './pages.js';
-import { LISTS } from '../lib/lists.js';
+import { LISTS, AMO_URL, INSTALL_URL } from '../lib/lists.js';
 import { hostOf } from '../lib/engine.js';
 import { normalizeSelector } from '../lib/compiler.js';
 
@@ -61,6 +61,7 @@ async function onMessage(msg, sender) {
         allowlisted: isAllowlisted(host), mode: siteMode(host), autoSoft: (settings.autoSoftSites || []).includes(key),
         walls: wallInfo(msg.tabId), blocked: t?.blocked || 0, total: totals.blocked,
         building: state.building, error: state.error,
+        update: updateState.latest ? { latest: updateState.latest, link: updateState.link } : null,
       };
     }
 
@@ -128,6 +129,7 @@ async function onMessage(msg, sender) {
         lists: LISTS.map(l => ({ id: l.id, title: l.title, on: !!(l.required || settings.lists[l.id]), required: !!l.required })),
         meta: await getListMeta(), stats: state.stats, total: totals.blocked, building: state.building, error: state.error,
         version: browser.runtime.getManifest().version, update: updateState,
+        channel: SELF_HOSTED ? 'github' : 'amo', installUrl: SELF_HOSTED ? INSTALL_URL : AMO_URL,
       };
 
     case 'userFilters:set':
@@ -143,6 +145,20 @@ async function onMessage(msg, sender) {
       await saveSettings();
       await applyRuntime();
       return { ok: true, list };
+    }
+
+    case 'settings:export':
+      // Для перенесення на інший комп'ютер: усе, що задав користувач (без кешів і статистики)
+      return { tykho: 1, version: browser.runtime.getManifest().version, exported: new Date().toISOString(), settings: structuredClone(settings) };
+
+    case 'settings:import': {
+      const r = importSettings(msg.data);
+      if (!r.ok) return r;
+      await saveSettings();
+      await applyRuntime();
+      await rebuild();
+      clearPicked();
+      return { ok: !state.error, error: state.error, stats: state.stats };
     }
 
     case 'settings:reset':
@@ -176,6 +192,24 @@ async function onMessage(msg, sender) {
   }
 }
 
+// Перевіряємо кожне поле: файл міг бути змінений вручну або взятий не від Тихо
+function importSettings(data) {
+  const src = data && data.tykho === 1 && data.settings;
+  if (!src || typeof src !== 'object') return { ok: false, error: 'це не файл налаштувань Тихо' };
+  const hosts = v => Array.isArray(v) ? [...new Set(v.map(x => normalizeHost(String(x))).filter(Boolean))] : [];
+  const next = structuredClone(DEFAULTS);
+  for (const k of BOOL_SETTINGS) if (typeof src[k] === 'boolean') next[k] = src[k];
+  if (src.lists && typeof src.lists === 'object') {
+    for (const l of LISTS) if (!l.required && typeof src.lists[l.id] === 'boolean') next.lists[l.id] = src.lists[l.id];
+  }
+  next.allowlist = hosts(src.allowlist);
+  next.softSites = hosts(src.softSites);
+  next.autoSoftSites = hosts(src.autoSoftSites).filter(h => next.softSites.includes(h));
+  if (typeof src.userFilters === 'string') next.userFilters = src.userFilters.slice(0, 2_000_000);
+  Object.assign(settings, next);
+  return { ok: true };
+}
+
 function pickPublic() {
   const o = {};
   for (const k of BOOL_SETTINGS) o[k] = settings[k];
@@ -203,10 +237,16 @@ browser.runtime.onInstalled.addListener(details => {
   const version = browser.runtime.getManifest().version;
   const { lastVersion } = await browser.storage.local.get('lastVersion');
   if (lastVersion && lastVersion !== version) await dropStoredLists().catch(console.error);
+  // До 1.2.0 зняття «стін» підписки було ввімкнене за замовчуванням: хто вже користувався Тихо, нічого не помітить
+  if (lastVersion && newer('1.2.0', lastVersion)) {
+    const { settings: saved } = await browser.storage.local.get('settings');
+    if (saved?.autoUnwall === undefined) { settings.autoUnwall = true; await saveSettings(); }
+  }
   if (lastVersion !== version) await browser.storage.local.set({ lastVersion: version });
   await initTabs();
   await initEngine();
   await syncMainWorldScripts().catch(e => console.error('Тихо: реєстрація скриптів', e));
-  browser.alarms.create('tykho-update', { delayInMinutes: 5, periodInMinutes: 60 });
+  // Списки: перевірка за 2 хв після запуску й далі кожні 30 хв (мережа — лише коли комусь настав час)
+  browser.alarms.create('tykho-update', { delayInMinutes: 2, periodInMinutes: 30 });
   browser.alarms.onAlarm.addListener(a => { if (a.name === 'tykho-update') maybeAutoUpdate(); });
 })();

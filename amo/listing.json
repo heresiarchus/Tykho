@@ -1,0 +1,32 @@
+{
+  "default_locale": "uk",
+  "slug": "tykho",
+  "name": {
+    "uk": "Тихо — блокувальник реклами",
+    "en-US": "Tykho — ad blocker"
+  },
+  "summary": {
+    "uk": "Швидкий блокувальник реклами й трекерів зі списками uBlock Origin, EasyList і AdGuard: YouTube без реклами, непомітний для «вимкніть адблок», режим читання. Нічого не збирає про вас.",
+    "en-US": "Fast ad and tracker blocker with uBlock Origin, EasyList and AdGuard lists: YouTube without ads, invisible to anti-adblock scripts, reader mode. Collects no data. Interface in Ukrainian."
+  },
+  "description": {
+    "uk": "**Тихо** блокує рекламу й трекери на всіх сайтах і робить це непомітно для скриптів «вимкніть блокувальник».\n\n**Що вміє**\n- Списки фільтрів uBlock Origin, EasyList, EasyPrivacy, AdGuard Ukrainian; за бажанням — RU AdList, банери згоди на cookie, «набридливе». Розуміє синтаксис uBlock Origin: скриптлети, процедурні фільтри, $csp, $removeparam та інше.\n- YouTube без реклами.\n- Невидимість: замість помилки «заблоковано» сайт отримує нешкідливі заглушки, тож вікна «вимкніть адблок» з'являються рідше.\n- М'який режим для сайтів, які не працюють без реклами: реклама завантажується, але не показується, трекери блокуються як завжди. Якщо сайт показує вікно «вимкніть блокувальник», Тихо сам вмикає для нього м'який режим і один раз перезавантажує сторінку (вимикається в налаштуваннях). Тихо ніколи не клацає рекламу й не підробляє її видимість.\n- Режим читання й кнопка «Прибрати вікна» — лише коли ви їх натискаєте.\n- За бажанням (вимкнено, доки ви не ввімкнете): прибирати вікна «оформіть підписку», коли текст статті вже є на сторінці. Тихо нічого не завантажує додатково, не змінює cookie й не розшифровує закритий текст.\n- Піпетка «Сховати елемент», білий список сайтів, власні фільтри, експорт і імпорт налаштувань.\n\n**Оновлення**\nСписки фільтрів оновлюються самі, як в uBlock Origin: щойно виходить нова версія списку, Тихо завантажує лише зміни (патч) і звіряє контрольну суму.\n\n**Приватність**\nТихо нічого не збирає й нікуди не надсилає про вас. Розширення само звертається лише до серверів зі списками фільтрів (raw.githubusercontent.com, easylist.to, filters.adtidy.org, cdn.jsdelivr.net) — звичайні завантаження файлів, без жодних даних про вас. У режимі читання воно повторно завантажує сторінку, яку ви вже відкрили. Щоб розпізнати трекери, замасковані під адресу сайту, Тихо з'ясовує через DNS справжні імена піддоменів сайтів, які ви відвідуєте (вимикається в налаштуваннях).\n\nІнтерфейс українською. Вихідний код (GPL-3.0): https://github.com/heresiarchus/Tykho",
+    "en-US": "**Tykho** (Ukrainian for “quiet”) blocks ads and trackers on every site, without being noticed by “disable your ad blocker” scripts.\n\n**Features**\n- uBlock Origin filters, EasyList, EasyPrivacy, AdGuard Ukrainian; optionally RU AdList, cookie banners and annoyances. Understands uBlock Origin syntax: scriptlets, procedural cosmetic filters, $csp, $removeparam and more.\n- YouTube without ads.\n- Stealth: instead of a “blocked” error the site gets harmless stubs, so anti-adblock walls appear less often.\n- Soft mode for sites that refuse to work without ads: ads load but stay hidden, trackers are still blocked. When a site shows an anti-adblock wall, Tykho switches that site to soft mode and reloads the page once (can be turned off). Tykho never clicks ads and never fakes ad visibility.\n- Reader mode and a “Remove overlays” button — only when you click them.\n- Optional (off until you turn it on): remove “subscribe to continue” overlays when the article text is already in the page. Tykho does not download anything extra, does not touch cookies and does not decode hidden text.\n- Element picker, site allowlist, custom filters, settings export and import.\n\n**Updates**\nFilter lists update automatically like in uBlock Origin: as soon as a new list version is published, Tykho downloads only the changes (a patch) and verifies its checksum.\n\n**Privacy**\nTykho collects nothing and sends nothing about you. Its own network requests go only to filter list servers (raw.githubusercontent.com, easylist.to, filters.adtidy.org, cdn.jsdelivr.net) — plain file downloads without any user data. In reader mode it reloads the page you already have open. To detect trackers disguised as first-party subdomains, Tykho resolves the CNAME records of sites you visit via DNS (can be turned off).\n\nThe interface is in Ukrainian. Source code (GPL-3.0): https://github.com/heresiarchus/Tykho"
+  },
+  "homepage": {
+    "uk": "https://github.com/heresiarchus/Tykho",
+    "en-US": "https://github.com/heresiarchus/Tykho"
+  },
+  "categories": {
+    "firefox": [
+      "privacy-security"
+    ]
+  },
+  "version": {
+    "license": "GPL-3.0-only",
+    "compatibility": [
+      "firefox"
+    ],
+    "approval_notes": "Source code and exact rebuild instructions: AMO-REVIEW.md in the uploaded source archive (npm ci && npm run build:offline, output in dist/tykho/; filter lists the release was built from are in vendor/). No minification or bundling. Downloaded filter lists are data only; scriptlets are bundled in src/scriptlets/library.js. Collects no data. No account needed for testing."
+  }
+}

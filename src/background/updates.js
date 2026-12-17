@@ -1,7 +1,11 @@
-// Нові версії Тихо. Firefox сам перевіряє update_url із маніфесту (приблизно раз на добу)
-// і тихо встановлює підписану версію. Тут — швидка перевірка того ж updates.json,
-// щоб показати «є оновлення» в налаштуваннях і дати встановити його одразу.
+// Нові версії Тихо.
+//  • Версія з каталогу addons.mozilla.org (без update_url у маніфесті): оновлення повністю на Firefox —
+//    він сам перевіряє каталог і встановлює нові версії. Тут нічого не робимо.
+//  • Версія для самостійного поширення (з update_url): Firefox перевіряє updates.json приблизно раз на добу,
+//    а тут — швидка перевірка того ж файлу, щоб показати «є оновлення» й дати встановити його одразу.
 import { REPO_RAW } from '../lib/lists.js';
+
+export const SELF_HOSTED = typeof browser !== 'undefined' && !!browser.runtime.getManifest().browser_specific_settings?.gecko?.update_url;
 
 export const updateState = { checked: 0, latest: '', link: '', error: '' };
 
@@ -18,6 +22,7 @@ export async function checkExtensionUpdate() {
   const m = browser.runtime.getManifest();
   const id = m.browser_specific_settings?.gecko?.id || browser.runtime.id;
   const current = m.version;
+  if (!SELF_HOSTED) return { current, amo: true, ...updateState };
   try {
     const res = await fetch(REPO_RAW + 'updates.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
