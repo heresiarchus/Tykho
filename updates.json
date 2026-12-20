@@ -11,6 +11,16 @@
               "strict_min_version": "140.0"
             }
           }
+        },
+        {
+          "version": "1.2.0",
+          "update_link": "https://github.com/heresiarchus/Tykho/releases/download/v1.2.0/tykho-1.2.0.xpi",
+          "update_hash": "sha256:587ff47bfd050a3de5ea52f67be371133d4d3d24a5a99e2b503b7ba8d2d74c92",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "140.0"
+            }
+          }
         }
       ]
     }
