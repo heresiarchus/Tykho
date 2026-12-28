@@ -1,7 +1,7 @@
 // E2E для Chrome: справжній Chromium + зібране розширення (dist-chrome/tykho) + локальний «інтернет»
 // (той самий test/e2e/server.mjs, що й для Firefox).
 // Запуск: npm run build:offline && npm run build:chrome && npm run test:chrome
-// Змінні: CHROME_BIN (інакше Chromium із Playwright), SHOTS=<тека> (знімки попапа й налаштувань), PORT.
+// Змінні: TYKHO_CHROMIUM (шлях до Chromium; інакше — із Playwright. Звичайний Google Chrome не підходить: він не завантажує розширення з командного рядка), SHOTS=<тека> (знімки попапа й налаштувань), PORT.
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -42,7 +42,7 @@ try {
 } catch (e) { console.warn('HTTPS-сервер не запустився — YouTube пропущено:', e.message); }
 const ctx = await chromium.launchPersistentContext(profile, {
   channel: 'chromium', headless: true,
-  executablePath: process.env.CHROME_BIN || undefined,
+  executablePath: process.env.TYKHO_CHROMIUM || undefined,
   viewport: { width: 1100, height: 900 }, ignoreHTTPSErrors: true,
   deviceScaleFactor: SHOTS ? 2 : 1,
   args: [
