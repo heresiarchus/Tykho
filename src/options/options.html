@@ -14,7 +14,7 @@
       <img src="../icons/icon.svg" alt="" width="44" height="44">
       <div>
         <h1>Тихо</h1>
-        <p class="muted">Блокувальник реклами й трекерів для Firefox · версія <span id="version"></span></p>
+        <p class="muted">Блокувальник реклами й трекерів для <span id="browser-name">Firefox</span> · версія <span id="version"></span></p>
       </div>
     </header>
 
@@ -28,8 +28,8 @@
       <h2>Загальне</h2>
       <div class="toggles">
         <label><span><b>Тихо увімкнено</b><small>Загальний вимикач</small></span><span class="switch"><input type="checkbox" data-key="enabled"><span></span></span></label>
-        <label><span><b>Невидимість для «вимкніть адблок»</b><small>Замість «заблоковано» сайт отримує порожні заглушки, а приманки детекторів виглядають нормально</small></span><span class="switch"><input type="checkbox" data-key="stealth"><span></span></span></label>
-        <label><span><b>YouTube без реклами</b><small>Вирізає рекламу з відповідей сервера, перемотує вбудовану, прибирає вікно-заборону</small></span><span class="switch"><input type="checkbox" data-key="youtube"><span></span></span></label>
+        <label><span><b>Невидимість для «вимкніть адблок»</b><small id="stealth-about">Замість «заблоковано» сайт отримує порожні заглушки, а приманки детекторів виглядають нормально</small></span><span class="switch"><input type="checkbox" data-key="stealth"><span></span></span></label>
+        <label><span><b>YouTube без реклами</b><small id="youtube-about">Вирізає рекламу з відповідей сервера, перемотує вбудовану, прибирає вікно-заборону</small></span><span class="switch"><input type="checkbox" data-key="youtube"><span></span></span></label>
         <label><span><b>Ховати рекламні блоки</b><small>Порожні місця, банери, «спонсоровані» блоки</small></span><span class="switch"><input type="checkbox" data-key="cosmetic"><span></span></span></label>
         <label><span><b>Розкривати замасковані трекери (CNAME)</b><small>Firefox показує справжнє ім'я піддомену — трекер не сховається під адресою сайту</small></span><span class="switch"><input type="checkbox" data-key="cname"><span></span></span></label>
         <label><span><b>Лічильник на значку</b><small>Скільки заблоковано на сторінці</small></span><span class="switch"><input type="checkbox" data-key="badge"><span></span></span></label>
@@ -70,14 +70,14 @@
 
     <section>
       <h2>Списки фільтрів</h2>
-      <p class="muted small">Як в uBlock Origin: коли виходить нова версія списку, Тихо завантажує лише зміни (патч на кілька кілобайтів) і перевіряє їх контрольною сумою.
+      <p class="muted small" id="lists-about">Як в uBlock Origin: коли виходить нова версія списку, Тихо завантажує лише зміни (патч на кілька кілобайтів) і перевіряє їх контрольною сумою.
         Повністю список перевіряється рідше, за терміном, указаним у самому списку.</p>
       <div id="lists" class="lists"></div>
       <div class="row">
-        <button class="btn primary" id="update">Оновити зараз</button>
+        <button class="btn primary" id="update" data-feature="autoUpdate">Оновити зараз</button>
         <span class="muted" id="update-status"></span>
       </div>
-      <p class="muted small" id="last-check"></p>
+      <p class="muted small" id="last-check" data-feature="autoUpdate"></p>
       <p class="muted small" id="stats"></p>
     </section>
 
@@ -109,7 +109,7 @@
 
     <section>
       <h2>Статистика</h2>
-      <p>Заблоковано за весь час: <b id="total">0</b></p>
+      <p data-feature="total">Заблоковано за весь час: <b id="total">0</b></p>
       <div class="row"><button class="btn" id="reset">Скинути налаштування</button></div>
     </section>
   </main>

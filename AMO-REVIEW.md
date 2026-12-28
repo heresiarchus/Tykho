@@ -30,6 +30,9 @@ without `--offline` the build downloads the current versions, which change sever
 ## What the build does (`build/build.mjs`)
 
 No minifier, bundler or transpiler is used. Every file in `src/` is copied to `dist/tykho/` unchanged.
+(The same repository also holds a separate Chrome build; its sources are excluded from this archive.
+`esbuild` in `devDependencies` and the `build:chrome` / `test:chrome` scripts in `package.json` belong to it
+and are not used by `npm run build` / `build:offline`.)
 The build adds only these files:
 
 | File | Origin |

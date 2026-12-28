@@ -12,7 +12,11 @@ async function refresh() {
   $('enabled').checked = st.settings.enabled;
   document.body.classList.toggle('disabled', !st.settings.enabled);
   for (const el of document.querySelectorAll('[data-key]')) el.checked = !!st.settings[el.dataset.key];
-  $('blocked').textContent = fmt(st.blocked);
+  // Можливості, яких немає в цьому браузері (st.hide від фонової частини Chrome)
+  for (const key of st.hide || []) {
+    for (const el of document.querySelectorAll(`[data-key="${key}"], [data-feature="${key}"]`)) (el.closest('label') || el).hidden = true;
+  }
+  $('blocked').textContent = st.blocked === null ? '—' : fmt(st.blocked);
   $('total').textContent = fmt(st.total);
   if (st.update) {
     $('update').textContent = `Вийшла версія ${st.update.latest} — встановити зараз`;

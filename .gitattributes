@@ -1,0 +1,13 @@
+# Пакет вихідного коду для рецензентів Mozilla (git archive, build/source-package.sh) — лише те,
+# з чого збирається версія для Firefox. Версія для Chrome живе в тому ж сховищі, але туди не потрапляє.
+/chrome/                          export-ignore
+/test/chrome/                     export-ignore
+/test/unit/chrome.test.mjs        export-ignore
+/build/build-chrome.mjs           export-ignore
+/build/chrome-icons.mjs           export-ignore
+/build/chrome-regex.mjs           export-ignore
+/build/ci-playwright.sh           export-ignore
+/build/ci-chrome-e2e.sh           export-ignore
+/.github/workflows/chrome.yml     export-ignore
+/.github/workflows/self-check.yml export-ignore
+/build/self-check.mjs             export-ignore

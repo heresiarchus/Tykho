@@ -1,5 +1,5 @@
 // Тихо — фонова сторінка (Manifest V2, постійна: рушій завжди в пам'яті, без затримок на «пробудження»).
-import { loadSettings, saveSettings, settings, syncMainWorldScripts, normalizeHost, isAllowlisted, DEFAULTS } from './settings.js';
+import { loadSettings, saveSettings, settings, syncMainWorldScripts, normalizeHost, isAllowlisted, DEFAULTS, BOOL_SETTINGS, importSettings } from './settings.js';
 import { initEngine, rebuild, updateLists, state, ready, getListMeta, dropStoredLists } from './engine-store.js';
 import { onBeforeRequest, initNet, allowDocument } from './net.js';
 import { initTabs, tabs, totals, scheduleBadge } from './tabs.js';
@@ -22,7 +22,6 @@ initScriptlets();
 initPages();
 browser.runtime.onMessage.addListener((msg, sender) => onMessage(msg, sender));
 
-const BOOL_SETTINGS = ['enabled', 'stealth', 'youtube', 'cosmetic', 'cname', 'badge', 'autoUpdate', 'autoSoft', 'autoUnwall'];
 const CONTENT_MESSAGES = new Set(['cos:init', 'cos:tokens', 'picker:add', 'walls:init', 'wall:adblock', 'wall:paywall']);
 
 function refreshBadges() { for (const id of tabs.keys()) scheduleBadge(id); }
@@ -190,24 +189,6 @@ async function onMessage(msg, sender) {
       return { ok: true };
     }
   }
-}
-
-// Перевіряємо кожне поле: файл міг бути змінений вручну або взятий не від Тихо
-function importSettings(data) {
-  const src = data && data.tykho === 1 && data.settings;
-  if (!src || typeof src !== 'object') return { ok: false, error: 'це не файл налаштувань Тихо' };
-  const hosts = v => Array.isArray(v) ? [...new Set(v.map(x => normalizeHost(String(x))).filter(Boolean))] : [];
-  const next = structuredClone(DEFAULTS);
-  for (const k of BOOL_SETTINGS) if (typeof src[k] === 'boolean') next[k] = src[k];
-  if (src.lists && typeof src.lists === 'object') {
-    for (const l of LISTS) if (!l.required && typeof src.lists[l.id] === 'boolean') next.lists[l.id] = src.lists[l.id];
-  }
-  next.allowlist = hosts(src.allowlist);
-  next.softSites = hosts(src.softSites);
-  next.autoSoftSites = hosts(src.autoSoftSites).filter(h => next.softSites.includes(h));
-  if (typeof src.userFilters === 'string') next.userFilters = src.userFilters.slice(0, 2_000_000);
-  Object.assign(settings, next);
-  return { ok: true };
 }
 
 function pickPublic() {

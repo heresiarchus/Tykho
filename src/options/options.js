@@ -20,6 +20,10 @@ function ago(t) {
 // Рядок стану списку: коли оновлено, як, коли перевірено, чи була помилка
 function listStatus(l, m) {
   if (!m) return { text: l.required ? 'Вбудований, завжди увімкнений' : '' };
+  if (m.build) {
+    return { text: (l.required ? 'Вбудований, завжди увімкнений · ' : 'Вбудований · ') + 'збірка ' + m.build +
+      (m.fetched ? ', список від ' + new Date(m.fetched).toLocaleDateString('uk-UA', { dateStyle: 'medium' }) : '') };
+  }
   const parts = [];
   if (l.required) parts.push('Вбудований, завжди увімкнений');
   if (m.bundled !== false) parts.push(m.updated ? 'версія з інсталятора, ' + ago(m.updated) : 'версія з інсталятора');
@@ -57,8 +61,26 @@ if (new URLSearchParams(location.search).has('welcome') || !localStorage.getItem
 function statsText(s) {
   if (!s || !s.network) return '';
   return `Активно: ${fmt(s.network)} мережевих, ${fmt(s.cosmetic)} косметичних, ${fmt(s.scriptlets)} скриптлетів і ${fmt(s.procedural)} процедурних фільтрів` +
+    (s.dnrRules ? ` · правил блокування в Chrome: ${fmt(s.dnrRules + (s.userRules || 0))}` : '') +
     (s.compileMs ? ` · компіляція ${fmt(s.compileMs)} мс` : '') +
     (s.skipped ? ` · пропущено непідтримуваних: ${fmt(s.skipped)}` : '');
+}
+
+// Версія для Chrome: інші тексти й без того, чого Chrome не дозволяє (див. chrome/background/sw.js → HIDDEN)
+function adaptToChrome(o) {
+  $('browser-name').textContent = 'Chrome';
+  $('youtube-about').textContent = 'Скриптлети зі списків uBlock Origin вирізають рекламу з даних плеєра й прибирають вікно-заборону';
+  $('update-about').textContent = 'Тихо для Chrome отримує нові версії й свіжі списки фільтрів лише разом. ' +
+    'Поки його немає в Chrome Web Store, оновлення встановлюються вручну: завантажте новий ZIP за посиланням нижче, ' +
+    'розпакуйте його в ту саму теку (із заміною файлів) і натисніть ⟳ на картці Тихо в chrome://extensions — налаштування збережуться.';
+  $('stealth-about').textContent = 'Приманки детекторів виглядають нормально, а де списки задають заглушку (adsbygoogle, analytics тощо) — сайт отримує її замість «заблоковано»';
+  $('install-about').textContent = 'Завантажте ZIP за цим посиланням, розпакуйте в постійну теку, відкрийте chrome://extensions, ' +
+    'увімкніть «Режим розробника» й натисніть «Завантажити розпаковане розширення».';
+  $('lists-about').textContent = 'Списки вбудовані в цю версію (Chrome не дозволяє розширенням завантажувати правила блокування з мережі на льоту). ' +
+    'Нові версії списків приходять разом із новою збіркою Тихо.';
+  for (const key of o.hide || []) {
+    for (const el of document.querySelectorAll(`[data-key="${key}"], [data-feature="${key}"]`)) (el.closest('label') || el).hidden = true;
+  }
 }
 
 function showUpdate(u) {
@@ -75,7 +97,7 @@ async function load() {
   showUpdate(o.update);
   installUrl = o.installUrl;
   $('install-url').value = installUrl;
-  const amo = o.channel === 'amo';
+  const amo = o.channel === 'amo' || o.channel === 'chrome';
   $('update-about').textContent = amo
     ? 'Тихо встановлено з каталогу Mozilla: Firefox сам перевіряє нові версії (зазвичай раз на добу) і встановлює їх без вашої участі. ' +
       'Перевірити вручну: about:addons → ⚙ → «Перевірити наявність оновлень». Списки фільтрів оновлюються окремо, див. нижче.'
@@ -85,6 +107,7 @@ async function load() {
   $('install-about').textContent = amo
     ? 'Відкрийте цю сторінку каталогу Mozilla у Firefox на іншому комп\'ютері й натисніть «Додати до Firefox».'
     : 'Відкрийте це посилання у Firefox на іншому комп\'ютері й натисніть «Додати». Воно завжди веде на найновішу підписану версію.';
+  if (o.platform === 'chrome') adaptToChrome(o);
   for (const el of document.querySelectorAll('[data-key]')) el.checked = !!o.settings[el.dataset.key];
   $('allowlist').value = o.allowlist.join('\n');
   const auto = new Set(o.autoSoftSites);

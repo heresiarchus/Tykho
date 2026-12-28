@@ -20,6 +20,10 @@ export const DEFAULTS = {
 };
 
 export const settings = structuredClone(DEFAULTS);
+
+// Перемикачі, які можна змінювати з меню й сторінки налаштувань (і які переносяться імпортом)
+export const BOOL_SETTINGS = ['enabled', 'stealth', 'youtube', 'cosmetic', 'cname', 'badge', 'autoUpdate', 'autoSoft', 'autoUnwall'];
+
 let allowSet = new Set();
 let softSet = new Set();
 
@@ -51,6 +55,24 @@ export function isSoft(host) {
   if (!host || !softSet.size) return false;
   for (const h of hostSuffixes(host)) if (softSet.has(h)) return true;
   return false;
+}
+
+// Перевіряємо кожне поле: файл міг бути змінений вручну або взятий не від Тихо
+export function importSettings(data) {
+  const src = data && data.tykho === 1 && data.settings;
+  if (!src || typeof src !== 'object') return { ok: false, error: 'це не файл налаштувань Тихо' };
+  const hosts = v => Array.isArray(v) ? [...new Set(v.map(x => normalizeHost(String(x))).filter(Boolean))] : [];
+  const next = structuredClone(DEFAULTS);
+  for (const k of BOOL_SETTINGS) if (typeof src[k] === 'boolean') next[k] = src[k];
+  if (src.lists && typeof src.lists === 'object') {
+    for (const l of LISTS) if (!l.required && typeof src.lists[l.id] === 'boolean') next.lists[l.id] = src.lists[l.id];
+  }
+  next.allowlist = hosts(src.allowlist);
+  next.softSites = hosts(src.softSites);
+  next.autoSoftSites = hosts(src.autoSoftSites).filter(h => next.softSites.includes(h));
+  if (typeof src.userFilters === 'string') next.userFilters = src.userFilters.slice(0, 2_000_000);
+  Object.assign(settings, next);
+  return { ok: true };
 }
 
 export function normalizeHost(input) {

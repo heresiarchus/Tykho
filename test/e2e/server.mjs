@@ -1,6 +1,7 @@
 // Тестовий сервер: прикидається рекламними мережами, звичайними сайтами і YouTube.
 // Firefox у тестах резолвить будь-який домен на 127.0.0.1 (network.dns.forceResolve).
 import http from 'node:http';
+import https from 'node:https';
 import { readFileSync } from 'node:fs';
 import { v11Pages } from './pages-v11.mjs';
 
@@ -76,6 +77,7 @@ window.addEventListener('load', () => {
 <script>
 const pr = ytInitialPlayerResponse;
 __r.prHasAds = ['adPla' + 'cements', 'player' + 'Ads', 'ad' + 'Slots'].some(k => k in pr);
+__r.prAdValues = ['adPla' + 'cements', 'player' + 'Ads', 'ad' + 'Slots'].some(k => pr[k] !== undefined);
 __r.prHasStreaming = !!pr.streamingData;
 __r.prHasEnforcement = !!pr.auxiliaryUi.messageRenderers['enforcement' + 'MessageViewModel'];
 __r.htmlClean = !document.documentElement.outerHTML.includes('"adPla' + 'cements"');
@@ -146,10 +148,22 @@ async function playerPhase() {
 </script></body></html>`,
 };
 
+let adMp4 = null;
 export function startServer(port = 80) {
   P = port === 80 ? '' : ':' + port;
-  const adMp4 = readFileSync(new URL('../../src/resources/noop-1s.mp4', import.meta.url));
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(handle);
+  return new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => resolve(server)); });
+}
+
+// Те саме по HTTPS (самопідписаний сертифікат): Chrome сам переводить на https домени зі списку HSTS, як-от youtube.com
+export function startHttpsServer(port, key, cert) {
+  const server = https.createServer({ key, cert }, handle);
+  return new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => resolve(server)); });
+}
+
+function handle(req, res) {
+  adMp4 ??= readFileSync(new URL('../../src/resources/noop-1s.mp4', import.meta.url));
+  {
     const host = (req.headers.host || '').replace(/:\d+$/, '');
     const path = req.url.split('?')[0];
     const key = host + path;
@@ -190,6 +204,5 @@ export function startServer(port = 80) {
     if (key === 'www.youtube.com/watch' && req.url.includes('pbj=1')) return send('application/json', `[{"playerResponse":${ytPlayer()}}]`);
     if (key === 'www.youtube.com/ad.mp4') return send('video/mp4', adMp4);
     send('text/plain', 'not found', 404);
-  });
-  return new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => resolve(server)); });
+  }
 }

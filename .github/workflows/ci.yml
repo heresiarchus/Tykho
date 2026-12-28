@@ -10,15 +10,28 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Збирання (свіжі списки фільтрів і Public Suffix List → vendor/, dist/)
+      - name: Збирання для Firefox (свіжі списки фільтрів і Public Suffix List → vendor/, dist/)
         run: npm run build
       - name: Юніт-тести
         run: npm test
       - name: Перевірка розширення (web-ext lint)
         run: npm run lint
+
+      # Chrome: та сама збірка списків (vendor/), окремий пакет dist-chrome/
+      - name: Chromium для перевірок (Playwright)
+        run: bash build/ci-playwright.sh
+      - name: Збирання для Chrome
+        run: npm run build:chrome
+      - name: Перевірка в Chromium (E2E)
+        run: bash build/ci-chrome-e2e.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tykho-chrome
+          path: dist-chrome/tykho-chrome-*.zip
+          if-no-files-found: error

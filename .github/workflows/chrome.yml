@@ -1,0 +1,69 @@
+name: Chrome
+
+# Збірка Тихо для Chrome зі свіжими списками фільтрів і перевіркою в Chromium.
+# ZIP кладеться в останній реліз на GitHub: tykho-chrome-<версія>.zip і постійне tykho-chrome.zip
+# (посилання …/releases/latest/download/tykho-chrome.zip). Запускається вручну (Actions → Chrome → Run workflow)
+# і сам — після кожної нової версії з каталогу Mozilla (процес «AMO → GitHub»).
+# Четверта цифра версії — номер запуску: кожна збірка новіша за попередню (так вимагає і Chrome Web Store).
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: 'Покласти ZIP в останній реліз на GitHub'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: chrome
+  cancel-in-progress: false
+
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Свіжі списки фільтрів (vendor/) і тести
+        run: |
+          npm run build
+          npm test
+      - name: Chromium для перевірок (Playwright)
+        run: bash build/ci-playwright.sh
+      - name: Збирання для Chrome
+        id: v
+        run: |
+          npm run build:chrome -- --build "$GITHUB_RUN_NUMBER"
+          echo "version=$(node -p "require('./dist-chrome/tykho/manifest.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Перевірка в Chromium (E2E)
+        run: bash build/ci-chrome-e2e.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tykho-chrome-${{ steps.v.outputs.version }}
+          path: dist-chrome/tykho-chrome-*.zip
+          if-no-files-found: error
+      - name: В останній реліз на GitHub
+        if: inputs.upload != false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          TAG=$(gh release view --json tagName -q .tagName)
+          cp "dist-chrome/tykho-chrome-$VERSION.zip" tykho-chrome.zip
+          gh release upload "$TAG" "dist-chrome/tykho-chrome-$VERSION.zip" tykho-chrome.zip --clobber
+          # Попередні збірки для Chrome у цьому релізі більше не потрібні
+          gh release view "$TAG" --json assets -q '.assets[].name' \
+            | grep -E '^tykho-chrome-[0-9.]+\.zip$' | grep -vxF "tykho-chrome-$VERSION.zip" \
+            | while read -r old; do gh release delete-asset "$TAG" "$old" -y; done
+          {
+            echo "### Тихо для Chrome $VERSION — у релізі $TAG"
+            echo "Постійне посилання: https://github.com/$GITHUB_REPOSITORY/releases/latest/download/tykho-chrome.zip"
+          } >> "$GITHUB_STEP_SUMMARY"

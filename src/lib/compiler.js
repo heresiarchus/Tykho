@@ -99,33 +99,38 @@ function parseDomainList(value, inc, exc, sep = '|') {
 // cap_html_filtering — ХИБНА: HTML-фільтрів (##^) і $replace у Тихо немає, тож беремо
 // запасні гілки !#if !cap_html_filtering (там скриптлети), а не губимо обидві.
 // cap_ipaddress — хибна: $ipaddress не підтримується. Невідомі умови — хибні, як в uBO.
-const PREPROCESSOR_TRUE = new Set([
+export const PREPROCESSOR_TRUE = new Set([
   'ext_ublock', 'env_firefox', 'adguard_ext_firefox', 'cap_user_stylesheet', 'true',
+]);
+// Те саме для версії під Chrome (Manifest V3): гілки env_chromium/env_mv3, як у списках для uBO Lite,
+// але ext_ubol — хибна: Тихо вміє процедурні фільтри й скриптлети на document_start.
+export const PREPROCESSOR_CHROMIUM = new Set([
+  'ext_ublock', 'env_chromium', 'env_mv3', 'adguard_ext_chromium', 'cap_user_stylesheet', 'true',
 ]);
 
 // Вираз умови: назви, !, &&, ||, дужки (пріоритет як у JS)
-export function evalCondition(expr) {
+export function evalCondition(expr, env = PREPROCESSOR_TRUE) {
   const toks = String(expr).match(/&&|\|\||[!()]|[A-Za-z_][\w-]*/g) || [];
   let i = 0;
   const atom = () => {
     const t = toks[i++];
     if (t === '!') return !atom();
     if (t === '(') { const v = or(); if (toks[i] === ')') i++; return v; }
-    return t !== undefined && PREPROCESSOR_TRUE.has(t);
+    return t !== undefined && env.has(t);
   };
   const and = () => { let v = atom(); while (toks[i] === '&&') { i++; const r = atom(); v = v && r; } return v; };
   const or = () => { let v = and(); while (toks[i] === '||') { i++; const r = and(); v = v || r; } return v; };
   return or();
 }
 
-export function* preprocess(text) {
+export function* preprocess(text, env = PREPROCESSOR_TRUE) {
   const stack = []; // кожен елемент: чи активна гілка
   let active = true;
   for (let line of text.split(/\r?\n/)) {
     line = line.trim();
     if (line.startsWith('!#if ')) {
       stack.push(active);
-      active = active && evalCondition(line.slice(5));
+      active = active && evalCondition(line.slice(5), env);
       continue;
     }
     if (line === '!#else') {
@@ -143,7 +148,7 @@ export function* preprocess(text) {
 
 // ------------------------------------------------------------ мережеві фільтри
 
-function splitNetwork(line) {
+export function splitNetwork(line) {
   let exception = false;
   if (line.startsWith('@@')) { exception = true; line = line.slice(2); }
   let pattern = line, options = '';
@@ -172,7 +177,7 @@ function splitNetwork(line) {
   return { exception, pattern, options };
 }
 
-function parseOptions(str, exception) {
+export function parseOptions(str, exception) {
   const o = {
     types: 0, notTypes: 0, flags: 0, domInc: [], domExc: [], toInc: [], toExc: [],
     methods: 0, notMethods: 0, redirect: null, redirectRule: false, badfilter: false,
@@ -332,7 +337,7 @@ function regexTokens(src) {
   return out;
 }
 
-function compilePattern(pattern, matchCase) {
+export function compilePattern(pattern, matchCase) {
   if (pattern.length > 2 && pattern.startsWith('/') && pattern.endsWith('/')) {
     const src = pattern.slice(1, -1);
     try { new RegExp(src); } catch { return null; }
@@ -394,7 +399,7 @@ function compilePattern(pattern, matchCase) {
   return { re, tokens, hostKey, pure, regex: false };
 }
 
-function normalizeForBadfilter(line) {
+export function normalizeForBadfilter(line) {
   const { exception, pattern, options } = splitNetwork(line);
   const opts = options.split(',').filter(o => o && o !== 'badfilter').join(',');
   return (exception ? '@@' : '') + pattern + (opts ? '$' + opts : '');
@@ -770,9 +775,11 @@ function finishBucket(b) {
  * @param {Array<string|{text:string, trusted?:boolean, privacy?:boolean}>} sources — списки
  *   trusted — джерелу дозволені «довірені» скриптлети (trusted-*);
  *   privacy — список трекерів (у «м'якому» режимі його фільтри лишаються активними).
+ * @param {{env?: Set<string>}} [opts] — env: умови !#if, істинні для платформи (за замовчуванням — Firefox)
  * @returns {{network: object, cosmetic: object, stats: object}}
  */
-export function compile(sources) {
+export function compile(sources, opts = {}) {
+  const env = opts.env || PREPROCESSOR_TRUE;
   const stats = { lines: 0, network: 0, cosmetic: 0, skipped: 0, badfilter: 0, scriptlets: 0, procedural: 0, scriptletsUnsupported: 0 };
   const netLines = [];
   const cosLines = [];
@@ -780,7 +787,7 @@ export function compile(sources) {
 
   for (const src of sources) {
     const { text, trusted = false, privacy = false } = typeof src === 'string' ? { text: src } : src;
-    for (const line of preprocess(text)) {
+    for (const line of preprocess(text, env)) {
       if (!line || line.startsWith('!') || (line.startsWith('[') && line.endsWith(']'))) continue;
       stats.lines++;
       if (line.startsWith('[$')) { stats.skipped++; continue; } // модифікатори AdGuard
