@@ -284,7 +284,12 @@ try {
     if (wallState && wallState[0] && wallState[2]) break;
     await sleep(500);
   }
-  check('сторінку перезавантажено, реклама пройшла — «стіни» немає', wallState, v => v && v[0] === true && v[1] === false);
+  const wallOk = wallState && wallState[0] === true && wallState[1] === false;
+  check('сторінку перезавантажено, реклама пройшла — «стіни» немає', wallOk ? wallState : {
+    page: wallState, loads: hits.get('wall.test/') || 0, ad: hits.get('adnet.wall.test/ad.js') || 0,
+    rules: await inSw(() => chrome.declarativeNetRequest.getDynamicRules().then(rs => rs.filter(r => r.id < 1000))),
+    error: (await bg({ t: 'options:get' })).error,
+  }, () => wallOk);
   await bg({ t: 'site:mode', host: 'wall.test', mode: 'block' });
 
   console.log('\nВікна на сторінках:');
