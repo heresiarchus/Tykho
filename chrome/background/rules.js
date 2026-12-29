@@ -24,13 +24,21 @@ const unsafe = r => r.action.type === 'redirect' || r.action.type === 'modifyHea
 function dynamicRules() {
   const rules = [];
   if (!settings.enabled) return { rules, user: [] };
+  // Сайт пропускається двома правилами. allowAllRequests діє на всю сторінку з рамками, але Chrome прив'язує його
+  // до документа лише після завантаження, і перші запити сторінки (особливо після перезавантаження) інколи
+  // перевіряються ще за старим станом. Тому ще й «allow» за ініціатором: запити, які робить сам сайт, —
+  // одразу, без цієї гонки (без resourceTypes — усі типи, крім main_frame).
   if (settings.allowlist.length) {
     rules.push({ id: 1, priority: PRIORITY.userAllow, action: { type: 'allowAllRequests' },
       condition: { requestDomains: [...settings.allowlist], resourceTypes: ['main_frame'] } });
+    rules.push({ id: 3, priority: PRIORITY.userAllow, action: { type: 'allow' },
+      condition: { initiatorDomains: [...settings.allowlist] } });
   }
   if (settings.softSites.length) {
     rules.push({ id: 2, priority: PRIORITY.soft, action: { type: 'allowAllRequests' },
       condition: { requestDomains: [...settings.softSites], resourceTypes: ['main_frame'] } });
+    rules.push({ id: 4, priority: PRIORITY.soft, action: { type: 'allow' },
+      condition: { initiatorDomains: [...settings.softSites] } });
   }
   let user = [];
   if (settings.userFilters) {
