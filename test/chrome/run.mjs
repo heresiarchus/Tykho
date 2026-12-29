@@ -277,7 +277,14 @@ try {
   await sleep(4500);
   const wp = await bg({ t: 'popup:get', tabId: await tabIdFor(BASE('wall.test')), url: BASE('wall.test') + '/' });
   check("Тихо помітив «стіну» й увімкнув м'який режим", [wp.mode, wp.autoSoft], v => v[0] === 'soft' && v[1] === true);
-  check('сторінку перезавантажено, реклама пройшла — «стіни» немає', await pageVal('[window.__realAd === true, window.__r && window.__r.wall]'), v => v[0] === true && v[1] === false);
+  // Перезавантаження — уже після оновлення правил і скриптів Chrome; на повільній машині це кілька секунд
+  let wallState = null;
+  for (let i = 0; i < 30; i++) {
+    wallState = await pageVal('[window.__realAd === true, !!(window.__r && window.__r.wall), !!(window.__r && window.__r.done)]').catch(() => null);
+    if (wallState && wallState[0] && wallState[2]) break;
+    await sleep(500);
+  }
+  check('сторінку перезавантажено, реклама пройшла — «стіни» немає', wallState, v => v && v[0] === true && v[1] === false);
   await bg({ t: 'site:mode', host: 'wall.test', mode: 'block' });
 
   console.log('\nВікна на сторінках:');
