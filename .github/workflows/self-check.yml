@@ -1,0 +1,75 @@
+name: Самоперевірка
+
+# Щопонеділка: збирання зі свіжими списками, тести (юніт, web-ext lint, E2E у Chromium),
+# джерела списків фільтрів, версії в каталозі Mozilla / updates.json / релізі на GitHub.
+# Якщо щось зламалось — відкривається issue «Самоперевірка: збій» (GitHub надішле сповіщення);
+# коли все знову гаразд — issue закривається сам.
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # GitHub вимикає розклад у публічному сховищі після 60 днів без змін. Повторне ввімкнення
+      # через API щотижня має цьому запобігти; якщо ні — GitHub попередить листом, увімкнути можна вручну.
+      - name: Не дати GitHub вимкнути розклад
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in amo-sync.yml self-check.yml; do
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/enable" || echo "::warning::не вдалося ввімкнути $wf"
+          done
+
+      - run: npm ci
+      - name: Збирання для Firefox зі свіжими списками
+        run: npm run build
+      - name: Юніт-тести
+        run: npm test
+      - name: Перевірка розширення (web-ext lint)
+        run: npm run lint
+      - name: Chromium для перевірок (Playwright)
+        run: bash build/ci-playwright.sh
+      - name: Збирання для Chrome
+        run: npm run build:chrome
+      - name: Перевірка в Chromium (E2E)
+        run: bash build/ci-chrome-e2e.sh
+      - name: Джерела списків, версії, реліз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node build/self-check.mjs "$RUNNER_TEMP/report.md"
+      - name: Звіт
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/report.md" ]; then cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Повідомити про збій
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          BODY="Щотижнева самоперевірка не пройшла: $URL"$'\n\n'"$(cat "$RUNNER_TEMP/report.md" 2>/dev/null || echo 'Подробиці — у журналі запуску.')"
+          N=$(gh issue list --state open --search 'in:title "Самоперевірка: збій"' --json number -q '.[0].number')
+          if [ -n "$N" ]; then gh issue comment "$N" --body "$BODY"; else gh issue create --title "Самоперевірка: збій" --body "$BODY"; fi
+      - name: Закрити повідомлення про збій
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for N in $(gh issue list --state open --search 'in:title "Самоперевірка: збій"' --json number -q '.[].number'); do
+            gh issue close "$N" --comment "Самоперевірка знову пройшла: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          done

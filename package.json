@@ -14,9 +14,12 @@
     "bump": "node build/bump.mjs",
     "build:self-hosted": "node build/build.mjs --self-hosted",
     "lint:self-hosted": "web-ext lint --source-dir dist/tykho --self-hosted",
-    "source": "bash build/source-package.sh"
+    "source": "bash build/source-package.sh",
+    "build:chrome": "node build/build-chrome.mjs",
+    "test:chrome": "node test/chrome/run.mjs"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "selenium-webdriver": "^4.55.0",
     "web-ext": "^10.10.0"
   }

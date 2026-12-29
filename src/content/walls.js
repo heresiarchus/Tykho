@@ -214,8 +214,8 @@
     return { removed: roots.length };
   }
 
-  browser.runtime.onMessage.addListener(msg => {
-    if (msg && msg.t === 'walls:clear') return Promise.resolve(clearAll());
+  browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (msg && msg.t === 'walls:clear') sendResponse(clearAll()); // синхронна відповідь — однаково в Firefox і Chrome
   });
 
   browser.runtime.sendMessage({ t: 'walls:init' }).then(res => {

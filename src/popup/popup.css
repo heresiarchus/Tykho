@@ -22,6 +22,7 @@ header h1 { font-size: 18px; margin: 0; flex: 1; letter-spacing: .3px; }
 .tools .btn { padding: 9px 6px; font-size: 13px; }
 
 .counters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.counters > div:has(+ [hidden]) { grid-column: 1 / -1; } /* у Chrome немає лічильника «усього» */
 .counters div { background: var(--card); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; }
 .counters b { font-size: 22px; font-variant-numeric: tabular-nums; }
 .counters span { font-size: 12px; }
