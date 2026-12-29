@@ -57,6 +57,8 @@ try {
   const t0 = Date.now();
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker', { timeout: 30000 });
   const EXT = 'chrome-extension://' + new URL(sw.url()).host;
+  const swLog = [];
+  sw.on('console', m => { swLog.push(`${(Date.now() - T0) / 1000}с ${m.text()}`); if (swLog.length > 40) swLog.shift(); });
   if (process.env.SWLOG) {
     sw.on('console', m => console.log('  [sw]', m.text()));
     await sw.evaluate(() => {
@@ -273,6 +275,12 @@ try {
 
   console.log('\n«Стіна» антиадблоку → автоматичний м\'який режим:');
   resetHits();
+  await inSw(() => {
+    if (self.__navLog) return;
+    self.__navLog = true;
+    chrome.webNavigation.onBeforeNavigate.addListener(d => d.frameId === 0 && console.log('навігація', d.tabId, d.url));
+    chrome.webNavigation.onCommitted.addListener(d => d.frameId === 0 && console.log('завантажено', d.tabId, d.transitionType, d.url));
+  });
   await page.goto(BASE('wall.test') + '/');
   await sleep(4500);
   const wp = await bg({ t: 'popup:get', tabId: await tabIdFor(BASE('wall.test')), url: BASE('wall.test') + '/' });
@@ -288,7 +296,7 @@ try {
   check('сторінку перезавантажено, реклама пройшла — «стіни» немає', wallOk ? wallState : {
     page: wallState, loads: hits.get('wall.test/') || 0, ad: hits.get('adnet.wall.test/ad.js') || 0,
     rules: await inSw(() => chrome.declarativeNetRequest.getDynamicRules().then(rs => rs.filter(r => r.id < 1000))),
-    error: (await bg({ t: 'options:get' })).error,
+    error: (await bg({ t: 'options:get' })).error, log: swLog.slice(-15),
   }, () => wallOk);
   await bg({ t: 'site:mode', host: 'wall.test', mode: 'block' });
 
